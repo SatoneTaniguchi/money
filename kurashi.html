@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>くらしログ</title>
+<!--
+  くらしログ（家計簿＋日記）2026-12-10
+  ・家計簿（index2.html）と日記（diary.html ＝ LIFELOG の lifelog4.html を写したもの）を1つのアプリにまとめた入れ物。
+  ・下のタブ：「1日」＝その日の日記・つぶやき・お金を1画面で見る／「家計簿」「日記」＝それぞれのアプリをそのまま中に表示。
+  ・データの置き場所は今まで通り Notion（家計簿は Worker dry-shadow-b5c5、日記は divine-voice-245a 経由）。キーはどちらも Worker 側。
+-->
+<link rel="manifest" href="kurashi.webmanifest">
+<link rel="apple-touch-icon" href="kurashi-180.png">
+<link rel="icon" href="kurashi-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="くらしログ">
+<meta name="theme-color" content="#f6f3ec">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Shippori+Mincho+B1:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f3ec; --card:#ffffff; --ink:#3b3b3b; --sub:#a8a29e; --line:#ebe6db;
+    --navy:#3a4a63; --navy2:#566b88; --green:#3f7d5c; --red:#c2563f; --gold:#c98f2c;
+    --nav-h:58px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'Zen Kaku Gothic New',sans-serif}
+  body{overflow:hidden}
+  .mincho{font-family:'Shippori Mincho B1',serif}
+  .tabular{font-variant-numeric:tabular-nums}
+
+  /* 画面（1日／家計簿／日記）*/
+  .pane{position:fixed;left:0;right:0;top:0;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom));display:none}
+  .pane.on{display:block}
+  .pane iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
+  #pDay{overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .day{max-width:440px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px 28px}
+
+  /* 下のタブ */
+  nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--nav-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+    background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;z-index:50}
+  nav button{flex:1;border:none;background:none;font-family:inherit;font-size:11px;color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+  nav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  nav button.on{color:var(--navy);font-weight:700}
+
+  /* 1日の画面 */
+  .dhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .dnav{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--navy);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .dtitle{flex:1;text-align:center;position:relative}
+  .dtitle .d{font-size:24px;font-weight:700;color:var(--navy)}
+  .dtitle .w{font-size:12px;color:var(--sub);margin-top:2px}
+  .dtitle input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+  .dsub{display:flex;justify-content:center;gap:8px;margin-top:10px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;font-size:12px;color:var(--navy2);font-family:inherit;cursor:pointer}
+
+  .card{background:var(--card);border-radius:16px;padding:14px 16px;margin-top:14px;box-shadow:0 1px 3px rgba(58,74,99,.06)}
+  .card h2{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:6px;color:var(--navy)}
+  .card h2 .r{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}
+  .empty{font-size:12.5px;color:var(--sub);padding:4px 0}
+  .err{font-size:12px;color:var(--red)}
+  .addbtn{margin-top:8px;border:none;background:none;color:var(--navy2);font-family:inherit;font-size:12.5px;padding:4px 0;cursor:pointer}
+
+  .money-total{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .money-total .v{font-size:22px;font-weight:700}
+  .money-total .s{font-size:12px;color:var(--sub)}
+  .tx{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+  .tx:first-of-type{border-top:none}
+  .tx .m{min-width:0}
+  .tx .m .c{font-weight:700}
+  .tx .m .n{font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tx .a{font-weight:700;white-space:nowrap}
+  .tx .a.in{color:var(--green)}
+  .budget{font-size:12px;color:var(--sub);margin-top:6px}
+
+  .tw{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+  .tw:first-of-type{border-top:none}
+  .tw .t{font-size:12px;color:var(--sub);width:38px;flex:none;padding-top:1px}
+  .tw .b{font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word;min-width:0}
+  .tw img,.dy img.ph{display:block;max-width:100%;border-radius:10px;margin-top:6px}
+
+  .dy .ttl{font-size:16px;font-weight:700;margin-bottom:6px}
+  .dy .mood{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sub);margin-bottom:8px}
+  .dy .mood img{width:30px;height:30px;object-fit:cover;border-radius:50%}
+  .dy .tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+  .dy .tags span{font-size:11px;background:#eef1f6;color:var(--navy2);border-radius:99px;padding:2px 8px}
+  .dy .row{font-size:13.5px;line-height:1.6;margin-top:4px}
+  .dy .row b{color:var(--navy2);font-size:12px;margin-right:4px}
+  .loading{font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+
+<!-- 1日 -->
+<section class="pane on" id="pDay">
+  <div class="day">
+    <div class="dhead">
+      <button class="dnav" onclick="moveDay(-1)" aria-label="前の日">‹</button>
+      <div class="dtitle">
+        <div class="d mincho" id="dLabel"></div>
+        <div class="w" id="dWeek"></div>
+        <input type="date" id="dPick" aria-label="日付を選ぶ" onchange="if(this.value){setDay(this.value)}">
+      </div>
+      <button class="dnav" onclick="moveDay(1)" aria-label="次の日">›</button>
+    </div>
+    <div class="dsub">
+      <button class="chip" id="todayBtn" onclick="setDay(todayStr())">今日へ</button>
+      <button class="chip" onclick="loadDay(true)">↻ 読み込み直す</button>
+    </div>
+
+    <div class="card" id="cMoney">
+      <h2>💰 この日のお金<span class="r" id="mMonth"></span></h2>
+      <div id="mBody" class="loading">読み込み中…</div>
+      <button class="addbtn" onclick="go('money')">＋ 家計簿をつける</button>
+    </div>
+
+    <div class="card" id="cTweet">
+      <h2>💬 つぶやき<span class="r" id="tCount"></span></h2>
+      <div id="tBody" class="loading">読み込み中…</div>
+      <button class="addbtn" onclick="go('diary')">＋ つぶやく</button>
+    </div>
+
+    <div class="card dy" id="cDiary">
+      <h2>📔 日記</h2>
+      <div id="yBody" class="loading">読み込み中…</div>
+      <button class="addbtn" onclick="go('diary')">＋ 日記を書く</button>
+    </div>
+  </div>
+</section>
+
+<!-- 家計簿・日記（それぞれのアプリをそのまま中に表示。初めて開いたときに読み込む） -->
+<section class="pane" id="pMoney"><iframe data-src="index2.html" title="家計簿"></iframe></section>
+<section class="pane" id="pDiary"><iframe data-src="diary.html" title="日記"></iframe></section>
+
+<nav>
+  <button id="nDay" class="on" onclick="go('day')">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/></svg>1日</button>
+  <button id="nMoney" onclick="go('money')">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 7.5 12 12l3.5-4.5M12 12v5M9 13h6M9 15.5h6"/></svg>家計簿</button>
+  <button id="nDiary" onclick="go('diary')">
+    <svg viewBox="0 0 24 24"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z"/><path d="M6 3.5v17M9.5 8h6M9.5 11.5h6"/></svg>日記</button>
+</nav>
+
+<script>
+'use strict';
+// 接続先（どちらも Worker 側に Notion のキーがある。端末ごとの設定は要らない）
+const MONEY_API = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';
+const DIARY_API = 'https://divine-voice-245a.fituni19taniguchi.workers.dev';
+const WEEK = ['日','月','火','水','木','金','土'];
+const PANES = { day:'pDay', money:'pMoney', diary:'pDiary' };
+const NAVS  = { day:'nDay', money:'nMoney', diary:'nDiary' };
+
+const pad = n => String(n).padStart(2,'0');
+function todayStr(){ const d = new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function yen(n){ return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'); }
+// 家計簿の「会計月」：26日以降は翌月（Worker の fiscalMonthOf と同じ）
+function fiscalMonthOf(ds){ let [y,m,d] = ds.split('-').map(Number); if (d >= 26){ m++; if (m > 12){ m = 1; y++; } } return y+'-'+pad(m); }
+function kindOf(k){ k = String(k || '').replace(/\s/g,''); return k.includes('固定費') ? 'fixed' : k.includes('収入') ? 'income' : k.includes('支出') ? 'variable' : 'ignore'; }
+
+// ---------- タブ ----------
+let cur = 'day';
+function go(name){
+  if (!PANES[name]) return;
+  Object.keys(PANES).forEach(k => {
+    document.getElementById(PANES[k]).classList.toggle('on', k === name);
+    document.getElementById(NAVS[k]).classList.toggle('on', k === name);
+  });
+  const f = document.querySelector('#' + PANES[name] + ' iframe');
+  if (f && !f.src) f.src = f.dataset.src;
+  // 家計簿・日記で書いてから戻ってきたら、1日の画面を読み直す
+  if (name === 'day' && cur !== 'day') loadDay(true);
+  cur = name;
+}
+
+// ---------- 1日の画面 ----------
+let day = todayStr();
+function setDay(ds){ day = ds; loadDay(false); }
+function moveDay(n){ const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); setDay(d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())); }
+function renderHead(){
+  const d = new Date(day + 'T12:00:00');
+  document.getElementById('dLabel').textContent = (d.getMonth()+1) + '月' + d.getDate() + '日';
+  const t = todayStr(), diff = Math.round((new Date(t+'T12:00:00') - d) / 86400000);
+  const rel = diff === 0 ? '今日' : diff === 1 ? '昨日' : diff === -1 ? '明日' : '';
+  document.getElementById('dWeek').textContent = d.getFullYear() + '年・' + WEEK[d.getDay()] + '曜日' + (rel ? '（' + rel + '）' : '');
+  document.getElementById('dPick').value = day;
+  document.getElementById('todayBtn').style.visibility = day === t ? 'hidden' : 'visible';
+}
+
+const cache = { month:{}, diaries:null };
+async function getJSON(url){
+  const r = await fetch(url);
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
+  return j;
+}
+let seq = 0;
+async function loadDay(fresh){
+  renderHead();
+  const my = ++seq, ds = day;
+  if (fresh){ cache.month = {}; cache.diaries = null; }
+  ['mBody','tBody','yBody'].forEach(id => { const el = document.getElementById(id); el.className = 'loading'; el.textContent = '読み込み中…'; });
+  document.getElementById('tCount').textContent = '';
+  document.getElementById('mMonth').textContent = '';
+  await Promise.all([loadMoney(ds, my), loadTweets(ds, my), loadDiary(ds, my)]);
+}
+
+// お金：その日の会計月の一覧を取り、その日の分だけ出す
+async function loadMoney(ds, my){
+  const el = document.getElementById('mBody');
+  try {
+    const fm = fiscalMonthOf(ds);
+    const s = cache.month[fm] || (cache.month[fm] = await getJSON(MONEY_API + '/summary?month=' + fm));
+    if (my !== seq) return;
+    const list = (s.transactions || []).filter(t => String(t.date || '').slice(0,10) === ds);
+    let out = 0, inc = 0;
+    list.forEach(t => { const k = kindOf(t.kind); if (k === 'income') inc += t.amount; else if (k === 'variable' || k === 'fixed') out += t.amount; });
+    document.getElementById('mMonth').textContent = fm.replace('-', '年') + '月分';
+    el.className = '';
+    if (!list.length){
+      el.innerHTML = '<div class="empty">この日の記録はありません</div>' + budgetLine(s);
+      return;
+    }
+    el.innerHTML = '<div class="money-total"><span class="v tabular">' + yen(out) + '</span><span class="s">使った' + (inc ? '・収入 ' + yen(inc) : '') + '</span></div>'
+      + list.map(t => {
+          const k = kindOf(t.kind), cat = (t.category || '（カテゴリなし）') + (t.subcategory ? '・' + t.subcategory : '');
+          const note = [t.memo, t.account].filter(Boolean).join('　');
+          return '<div class="tx"><div class="m"><div class="c">' + esc(cat) + '</div>' + (note ? '<div class="n">' + esc(note) + '</div>' : '')
+            + '</div><div class="a tabular' + (k === 'income' ? ' in' : '') + '">' + (k === 'income' ? '+' : '') + yen(t.amount) + '</div></div>';
+        }).join('') + budgetLine(s);
+  } catch (e) {
+    if (my !== seq) return;
+    el.className = 'err'; el.textContent = '家計簿を読み込めませんでした（' + e.message + '）';
+  }
+}
+function budgetLine(s){
+  if (!s || !(s.budget > 0)) return '';
+  return '<div class="budget">今月の予算 ' + yen(s.budget) + ' のうち、残り <b class="tabular" style="color:' + (s.budgetRemaining < 0 ? 'var(--red)' : 'var(--green)') + '">' + yen(s.budgetRemaining) + '</b></div>';
+}
+
+// つぶやき
+async function loadTweets(ds, my){
+  const el = document.getElementById('tBody');
+  try {
+    const j = await getJSON(DIARY_API + '/tweets?date=' + ds);
+    if (my !== seq) return;
+    const list = (j.results || []).map(p => {
+      const pr = p.properties || {};
+      const text = (pr['title'] && pr['title'].title || pr['名前'] && pr['名前'].title || []).map(t => t.plain_text).join('');
+      const d = new Date(p.created_time);
+      return { time: d.getHours() + ':' + pad(d.getMinutes()), text, img: pr['Photo'] && pr['Photo'].url || '' };
+    });
+    document.getElementById('tCount').textContent = list.length ? list.length + '件' : '';
+    el.className = '';
+    el.innerHTML = list.length
+      ? list.map(t => '<div class="tw"><div class="t tabular">' + t.time + '</div><div class="b">' + esc(t.text) + (t.img ? '<img loading="lazy" src="' + esc(t.img) + '" alt="">' : '') + '</div></div>').join('')
+      : '<div class="empty">この日のつぶやきはありません</div>';
+  } catch (e) {
+    if (my !== seq) return;
+    el.className = 'err'; el.textContent = 'つぶやきを読み込めませんでした（' + e.message + '）';
+  }
+}
+
+// 日記（最近100件をまとめて取り、その日の分を探す）
+async function loadDiary(ds, my){
+  const el = document.getElementById('yBody');
+  try {
+    if (!cache.diaries) cache.diaries = await getJSON(DIARY_API + '/diaries?range=all');
+    if (my !== seq) return;
+    const page = (cache.diaries.results || []).find(p => ((p.properties || {})['(A) Date'] || {}).date && p.properties['(A) Date'].date.start.slice(0,10) === ds);
+    el.className = '';
+    if (!page){ el.innerHTML = '<div class="empty">この日の日記はありません</div>'; return; }
+    const p = page.properties;
+    const txt = k => ((p[k] && p[k].rich_text) || []).map(t => t.plain_text).join('');
+    const num = k => p[k] && p[k].number != null ? p[k].number : null;
+    const title = ((p['名前'] && p['名前'].title) || []).map(t => t.plain_text).join('');
+    const mood = num('(A)気分'), tags = ((p['感情タグ'] && p['感情タグ'].multi_select) || []).map(t => t.name);
+    const files = (p['Bestphoto'] && p['Bestphoto'].files) || [];
+    const photo = files[0] ? (files[0].file && files[0].file.url) || (files[0].external && files[0].external.url) : '';
+    const rows = [['よかった1', txt('(B) 1グット')], ['よかった2', txt('(B) 2グット')], ['よかった3', txt('(B) 3グット')], ['学び', txt('(B) 学び')], ['次にやる', txt('Next Action')]].filter(r => r[1]);
+    el.innerHTML = (title ? '<div class="ttl">' + esc(title) + '</div>' : '')
+      + (mood ? '<div class="mood"><img src="' + Math.min(5, Math.max(1, Math.round(mood))) + '.jpeg" alt="">気分 ' + mood + (num('快適度') != null ? '・快適度 ' + num('快適度') : '') + (num('エネルギー度') != null ? '・エネルギー ' + num('エネルギー度') : '') + '</div>' : '')
+      + (tags.length ? '<div class="tags">' + tags.map(t => '<span>' + esc(t) + '</span>').join('') + '</div>' : '')
+      + rows.map(r => '<div class="row"><b>' + r[0] + '</b>' + esc(r[1]) + '</div>').join('')
+      + (photo ? '<img class="ph" loading="lazy" src="' + esc(photo) + '" alt="">' : '');
+  } catch (e) {
+    if (my !== seq) return;
+    el.className = 'err'; el.textContent = '日記を読み込めませんでした（' + e.message + '）';
+  }
+}
+
+// 日付が変わった後にアプリを開き直したら今日に戻す
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cur === 'day' && day !== todayStr() && window._lastToday && window._lastToday !== todayStr()) setDay(todayStr());
+  window._lastToday = todayStr();
+});
+window._lastToday = todayStr();
+
+loadDay(false);
+</script>
+</body>
+</html>

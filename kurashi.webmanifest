@@ -1,0 +1,13 @@
+{
+  "name": "くらしログ（家計簿＋日記）",
+  "short_name": "くらしログ",
+  "start_url": "kurashi.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#f6f3ec",
+  "icons": [
+    { "src": "kurashi-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "kurashi-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
