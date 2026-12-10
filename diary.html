@@ -246,6 +246,14 @@ img { display: block; }
   z-index: 90;
   box-shadow: 0 -4px 20px rgba(100,80,160,.08);
 }
+/* 2026-12-10 入力欄を一番下の固定から、一覧のすぐ下（画面の真ん中あたり）へ */
+.input-panel {
+  position: static; transform: none; left: auto; bottom: auto;
+  width: auto; margin: 14px 16px 24px;
+  border: 1px solid var(--border); border-radius: 18px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 18px rgba(100,80,160,.10);
+}
 .input-preview { display: none; margin-bottom: 8px; }
 .input-preview.active {
   display: flex; align-items: center; gap: 8px;
@@ -764,6 +772,27 @@ img { display: block; }
         <div class="empty-text">今日のつぶやきはまだありません<br>下のフォームから入力してみよう</div>
       </div>
     </div>
+<!-- ── INPUT PANEL（2026-12-10 画面の一番下に固定せず、つぶやきの一覧のすぐ下に置く）────────────────────────────────────────────────────────── -->
+<div class="input-panel" id="inputPanel">
+  <div class="input-preview" id="inputPreview">
+    <img id="previewThumb" class="preview-thumb" src="" alt="">
+    <span class="preview-label" id="previewLabel">写真を添付中</span>
+    <button class="preview-remove" onclick="removeImage()">✕</button>
+  </div>
+  <div class="upload-progress" id="uploadProgress">
+    <span class="spinner"></span>
+    <span>Notionにアップロード中...</span>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+  <div class="input-row">
+    <button class="photo-btn" onclick="document.getElementById('fileInput').click()">＋</button>
+    <textarea class="text-input" id="tweetInput" placeholder="今、何してる？"
+      rows="1" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+    <button class="send-btn" id="sendBtn" onclick="submitTweet()">➤</button>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" onchange="handleImageSelect(event)">
+</div>
+
   </div>
 
   <!-- ② REVIEW ──────────────────────────────────────────────────────────── -->
@@ -990,27 +1019,6 @@ img { display: block; }
   </div>
 
 </div><!-- /main -->
-
-<!-- ── INPUT PANEL ────────────────────────────────────────────────────────── -->
-<div class="input-panel" id="inputPanel">
-  <div class="input-preview" id="inputPreview">
-    <img id="previewThumb" class="preview-thumb" src="" alt="">
-    <span class="preview-label" id="previewLabel">写真を添付中</span>
-    <button class="preview-remove" onclick="removeImage()">✕</button>
-  </div>
-  <div class="upload-progress" id="uploadProgress">
-    <span class="spinner"></span>
-    <span>Notionにアップロード中...</span>
-    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-  </div>
-  <div class="input-row">
-    <button class="photo-btn" onclick="document.getElementById('fileInput').click()">＋</button>
-    <textarea class="text-input" id="tweetInput" placeholder="今、何してる？"
-      rows="1" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
-    <button class="send-btn" id="sendBtn" onclick="submitTweet()">➤</button>
-  </div>
-  <input type="file" id="fileInput" accept="image/*" onchange="handleImageSelect(event)">
-</div>
 
 <!-- ── SETTINGS MODAL ─────────────────────────────────────────────────────── -->
 <div class="modal-overlay" id="settingsModal" onclick="closeSettingsOutside(event)">
