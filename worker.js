@@ -1224,6 +1224,17 @@ async function inboxPush(request, env) {
   const src = String(body.source || "");
   const meta = SOURCES[src];
   if (!meta) return json({ ok: false, error: "source が不明です", sources: Object.keys(SOURCES) }, 400);
+  // 通知の全文（text）だけが送られてきた場合は、ここで金額・店名・決済番号を取り出す（PayPay等の通知用）
+  if (body.text && (body.amount == null || body.amount === "")) {
+    const t = String(body.text).replace(/\u3000/g, " ");
+    const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円?/) || t.match(/([\d,，]+)\s*円/) || t.match(/[¥￥]\s*([\d,，]+)/);
+    if (m1) body.amount = m1[1];
+    const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
+    if (m2 && !body.store) body.store = m2[1].trim();
+    const m3 = t.match(/(?:決済番号|取引番号|お取引番号)\s*[:：]\s*([0-9A-Za-z-]{6,})/);
+    if (m3 && !body.id) body.id = m3[1];
+    if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
+  }
   const amount = Math.round(Number(String(body.amount ?? "").replace(/[,，円¥￥\s]/g, "")));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) return json({ ok: false, error: "amount が正しくありません" }, 400);
   if (meta.ignore) return json({ ok: true, action: "ignored", reason: "Suicaの使用分は記録しない方式（チャージで数える）" });
