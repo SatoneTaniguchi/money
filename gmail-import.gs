@@ -22,8 +22,10 @@ var API = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev/inbox';
 var DONE_LABEL = 'くらしログ取込済み';
 
 // 取り込む対象（メールの検索条件 → 読み方）。書式を確認できたものだけ入れてある
+// 楽天カードは「【速報版】カード利用のお知らせ」（日付・金額だけ。利用直後）と「カード利用のお知らせ」（確定版。店名つき。数日後）の2種類。
+// 件名で読み方を切り替える。
 var SOURCES = [
-  { name: '楽天カード', query: 'from:info@mail.rakuten-card.co.jp subject:カード利用のお知らせ', parse: parseRakutenCard },
+  { name: '楽天カード', query: 'from:info@mail.rakuten-card.co.jp subject:カード利用のお知らせ', parse: parseRakutenAny },
 ];
 
 function setup() {
@@ -54,7 +56,7 @@ function run() {
 }
 
 function parseRakutenCardSafe(src, msg) {
-  try { return src.parse(msg.getPlainBody(), msg.getId(), msg.getDate()); }
+  try { return src.parse(msg.getPlainBody(), msg.getId(), msg.getDate(), msg.getSubject()); }
   catch (e) { Logger.log('読み取れませんでした（' + msg.getId() + '）: ' + e.message); return []; }
 }
 
@@ -66,6 +68,29 @@ function post(key, item) {
   var code = res.getResponseCode();
   if (code !== 200) { Logger.log('窓口の返事 ' + code + ': ' + res.getContentText().slice(0, 120)); return false; }
   return true;
+}
+
+function parseRakutenAny(body, messageId, mailDate, subject) {
+  return /速報版/.test(subject || '') ? parseRakutenSokuho(body, messageId) : parseRakutenCard(body, messageId);
+}
+
+// ---------- 楽天カード「【速報版】カード利用のお知らせ」 ----------
+// 利用日・利用者・利用金額だけ（店名なし）。確定版が届いたら、同じ取引として窓口が1件にまとめる。
+function parseRakutenSokuho(body, messageId) {
+  var out = [];
+  var re = /■利用日:\s*(\d{4})\/(\d{2})\/(\d{2})\s*[\r\n]+■利用者:[^\r\n]*[\r\n]+■利用金額:\s*([\d,]+)\s*円/g;
+  var m, i = 0;
+  while ((m = re.exec(body)) !== null) {
+    i++;
+    out.push({
+      source: 'rakuten_mail',
+      id: messageId + '#' + i,
+      at: m[1] + '-' + m[2] + '-' + m[3],
+      amount: Number(m[4].replace(/,/g, '')),
+      raw: '楽天カード速報版メール',
+    });
+  }
+  return out;
 }
 
 // ---------- 楽天カード「カード利用のお知らせ（確定版）」 ----------
@@ -89,4 +114,4 @@ function parseRakutenCard(body, messageId, mailDate) {
 }
 
 // node でのテスト用（Apps Script の中では無視される）
-if (typeof module !== 'undefined') module.exports = { parseRakutenCard: parseRakutenCard };
+if (typeof module !== 'undefined') module.exports = { parseRakutenCard: parseRakutenCard, parseRakutenSokuho: parseRakutenSokuho, parseRakutenAny: parseRakutenAny };
