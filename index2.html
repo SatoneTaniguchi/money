@@ -15,7 +15,7 @@
 <style>
   /* ===== あなたのWorkerのURL（変える時はここだけ） ===== */
   :root{
-    --bg:#fffaf2; --card:#ffffff; --ink:#3b3b3b; --sub:#a8a29e;
+    --bg:#f4fbff; --card:#ffffff; --ink:#3b3b3b; --sub:#a8a29e;
     --navy:#3a4a63; --navy2:#566b88; --green:#3f7d5c; --red:#c2563f; --blue:#4a6fa5;
     --good:#bcd3a8; --over:#ff7a66;
   }
@@ -37,7 +37,7 @@
   .mlabel{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;width:78px;text-align:center}
 
   section{padding:0 20px}
-  .hero{border-radius:24px;padding:24px;color:#fff;box-shadow:0 8px 24px rgba(74,127,216,.25);
+  .hero{border-radius:24px;padding:24px;color:#fff;box-shadow:0 8px 24px rgba(49,152,210,.25);
     background:linear-gradient(150deg,var(--navy),var(--navy2));animation:rise .5s ease both}
   .hero .row{display:flex;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.7)}
   .hero .mid{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
@@ -54,16 +54,16 @@
   .stat .l{font-size:11px;color:var(--sub)}
   .stat .v{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px;margin-top:2px}
 
-  .tabs{display:flex;background:rgba(74,127,216,.10);border-radius:99px;padding:4px;font-size:12px;margin:24px 20px 0}
+  .tabs{display:flex;background:rgba(49,152,210,.10);border-radius:99px;padding:4px;font-size:12px;margin:24px 20px 0}
   .tabs button{flex:1;white-space:nowrap;border:none;background:none;padding:7px 0;border-radius:99px;color:var(--sub);cursor:pointer;font-family:inherit}
-  .tabs button.on{background:#fff;font-weight:700;color:var(--brand-d);box-shadow:0 1px 5px rgba(74,127,216,.18)}
+  .tabs button.on{background:#fff;font-weight:700;color:var(--brand-d);box-shadow:0 1px 5px rgba(49,152,210,.18)}
 
   .list{padding:16px 20px 0;display:flex;flex-direction:column;gap:8px}
   .ccard{background:var(--card);border-radius:16px;padding:16px}
   .ccard .top{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
   .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}
   .ccard .share{color:var(--sub);font-size:12px;margin-left:6px}
-  .cbar{height:6px;border-radius:99px;background:#f3ecdf;overflow:hidden;margin-top:8px}
+  .cbar{height:6px;border-radius:99px;background:#e6f1f8;overflow:hidden;margin-top:8px}
   .cbar > i{display:block;height:100%;border-radius:99px}
   .ccard .note{font-size:11px;margin-top:4px;color:var(--sub)}
 
@@ -84,7 +84,7 @@
 
   .fab{position:fixed;bottom:24px;left:50%;transform:translateX(calc(220px - 50% - 8px));
     width:56px;height:56px;border-radius:50%;background:var(--navy);color:#fff;border:none;
-    font-size:28px;cursor:pointer;box-shadow:0 8px 20px rgba(74,127,216,.4);z-index:20;
+    font-size:28px;cursor:pointer;box-shadow:0 8px 20px rgba(49,152,210,.4);z-index:20;
     display:flex;align-items:center;justify-content:center}
   .fab:active{transform:translateX(calc(220px - 50% - 8px)) scale(.94)}
   @media(max-width:456px){
@@ -135,7 +135,7 @@
   .rrow{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;position:relative}
   .rrow.off{opacity:.45}
   .rrow.dup{box-shadow:0 0 0 1.5px var(--over) inset}
-  .rrow.needcat{box-shadow:0 0 0 2px var(--over) inset;background:#fff0ec}
+  .rrow.needcat{box-shadow:0 0 0 2px var(--over) inset;background:#fff0f3}
   .rrow.needcat .rcat{border:2px solid var(--over);border-radius:8px}
   .rrow .rtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}
   .rrow .rchk{width:20px;height:20px;flex-shrink:0;accent-color:var(--navy)}
@@ -172,16 +172,16 @@
   .cal-nav .cal-title{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
   .cal-dow{text-align:center;font-size:10px;color:var(--sub);padding:4px 0}
-  .cal-dow:first-child{color:#ee7f6a}
-  .cal-dow:last-child{color:#6f9fe6}
+  .cal-dow:first-child{color:#ff9fb0}
+  .cal-dow:last-child{color:#6cc1ea}
   .cal-cell{min-height:56px;border-radius:10px;background:var(--card);padding:4px 3px 2px;cursor:pointer;position:relative;transition:background .15s}
-  .cal-cell:active{background:#f3ecdf}
+  .cal-cell:active{background:#e6f1f8}
   .cal-cell.today{box-shadow:0 0 0 2px var(--navy) inset}
   .cal-cell.other-month{opacity:.35}
-  .cal-cell.selected{background:#e8f0fc;box-shadow:0 0 0 2px var(--navy) inset}
+  .cal-cell.selected{background:#e1f3fc;box-shadow:0 0 0 2px var(--navy) inset}
   .cal-cell .cday{font-size:11px;font-weight:700;text-align:center;line-height:1}
-  .cal-cell:nth-child(7n+1) .cday{color:#ee7f6a}
-  .cal-cell:nth-child(7n) .cday{color:#6f9fe6}
+  .cal-cell:nth-child(7n+1) .cday{color:#ff9fb0}
+  .cal-cell:nth-child(7n) .cday{color:#6cc1ea}
   .cal-cell .cdots{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;justify-content:center}
   .cdot-tx{width:6px;height:6px;border-radius:50%;background:var(--red)}
   .cdot-bill{width:6px;height:6px;border-radius:50%;background:var(--blue)}
@@ -189,7 +189,7 @@
   /* 日付詳細ポップオーバー */
   .day-detail{background:var(--card);border-radius:16px;padding:14px;margin-top:8px}
   .day-detail .dd-head{font-size:13px;font-weight:700;margin-bottom:10px;color:var(--navy)}
-  .day-detail .dd-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px solid #f3ecdf}
+  .day-detail .dd-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px solid #e6f1f8}
   .day-detail .dd-row:last-child{border-bottom:none}
   .day-detail .dd-cat{font-size:10px;color:var(--sub);margin-top:1px}
   .day-detail .dd-amt{font-family:'Zen Maru Gothic',sans-serif;font-weight:700}
@@ -226,9 +226,9 @@
 
   /* ── 取込記録 ── */
   .ilog-wrap{padding:4px 0 24px}
-  .ilog-add-btn{width:100%;padding:12px;border:2px dashed rgba(74,127,216,.3);border-radius:14px;
+  .ilog-add-btn{width:100%;padding:12px;border:2px dashed rgba(49,152,210,.3);border-radius:14px;
     background:none;color:var(--navy);font-family:inherit;font-size:14px;cursor:pointer;margin-bottom:16px}
-  .ilog-add-btn:active{background:rgba(74,127,216,.06)}
+  .ilog-add-btn:active{background:rgba(49,152,210,.06)}
   .ilog-card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px;
     box-shadow:0 1px 4px rgba(0,0,0,.06);position:relative}
   .ilog-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
@@ -240,15 +240,15 @@
   .ilog-filter-bar{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;
     display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
   .ilog-filter-row{display:flex;align-items:center;gap:6px}
-  .ilog-filter-input{width:100%;padding:8px 12px;border:1.5px solid #eadfce;border-radius:10px;
-    font-family:inherit;font-size:13px;background:#fffdf8;color:var(--ink)}
-  .ilog-filter-date{flex:1;padding:8px 10px;border:1.5px solid #eadfce;border-radius:10px;
-    font-family:inherit;font-size:13px;background:#fffdf8;color:var(--ink);min-width:0}
+  .ilog-filter-input{width:100%;padding:8px 12px;border:1.5px solid #d8e8f3;border-radius:10px;
+    font-family:inherit;font-size:13px;background:#fbfdff;color:var(--ink)}
+  .ilog-filter-date{flex:1;padding:8px 10px;border:1.5px solid #d8e8f3;border-radius:10px;
+    font-family:inherit;font-size:13px;background:#fbfdff;color:var(--ink);min-width:0}
   .ilog-filter-clear{background:none;border:none;color:var(--red);font-size:13px;font-family:inherit;
     cursor:pointer;padding:0 4px;white-space:nowrap;flex-shrink:0}
   .ilog-count{font-size:12px;color:var(--sub);margin-bottom:8px;padding-left:2px}
   .ilog-pending{opacity:.7;border-left:3px solid var(--sub)}
-  .ilog-badge-pending{display:inline-block;font-size:10px;background:#e8f0fc;color:var(--sub);
+  .ilog-badge-pending{display:inline-block;font-size:10px;background:#e1f3fc;color:var(--sub);
     border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
   /* 取込記録モーダル */
   .ilog-modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;
@@ -256,7 +256,7 @@
   .ilog-modal-overlay.open{display:flex}
   .ilog-modal{background:var(--bg);border-radius:24px 24px 0 0;padding:24px 20px 40px;width:100%;max-width:440px;max-height:90vh;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .ilog-modal h3{position:sticky;top:0;z-index:3;margin:-24px -20px 16px;padding:18px 20px 10px;background:var(--bg);border-radius:24px 24px 0 0;font-size:17px;color:var(--navy)}
-  .ilog-modal input,.ilog-modal textarea{width:100%;padding:10px 12px;border:1.5px solid #eadfce;border-radius:10px;
+  .ilog-modal input,.ilog-modal textarea{width:100%;padding:10px 12px;border:1.5px solid #d8e8f3;border-radius:10px;
     font-family:inherit;font-size:14px;background:#fff;color:var(--ink);box-sizing:border-box}
   .ilog-modal textarea{height:72px;resize:none}
   .ilog-modal .fld{margin-bottom:12px}
@@ -265,17 +265,17 @@
   .ilog-modal-btns{display:flex;gap:10px;margin-top:4px}
   .ilog-modal-btns button{flex:1;padding:13px;border:none;border-radius:12px;font-family:inherit;
     font-size:15px;font-weight:700;cursor:pointer}
-  .ilog-btn-cancel{background:#e8f0fc;color:var(--ink)}
+  .ilog-btn-cancel{background:#e1f3fc;color:var(--ink)}
   .ilog-btn-save{background:var(--navy);color:#fff}
 
 
   .ilog-toggle-btn{width:100%;background:none;border:none;font-family:inherit;font-size:12px;
     color:var(--navy);cursor:pointer;padding:6px 0 2px;text-align:left;display:flex;align-items:center;gap:4px}
   .ilog-toggle-btn:active{opacity:.6}
-  .ilog-tx-list{margin-top:8px;border-top:1px solid #f3ecdf;padding-top:8px;display:none}
+  .ilog-tx-list{margin-top:8px;border-top:1px solid #e6f1f8;padding-top:8px;display:none}
   .ilog-tx-list.open{display:block}
   .ilog-tx-row{display:flex;justify-content:space-between;align-items:baseline;
-    font-size:12px;padding:4px 0;border-bottom:1px solid #f7f1e6;gap:8px}
+    font-size:12px;padding:4px 0;border-bottom:1px solid #eef7fc;gap:8px}
   .ilog-tx-row:last-child{border-bottom:none}
   .ilog-tx-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
   .ilog-tx-date{color:var(--sub);flex-shrink:0;font-size:11px}
@@ -488,7 +488,7 @@ let state = {
   options: { categories: [], accounts: [] },
   summary: null,
 };
-const CAT_COLORS = ["#ee7f6a","#f5c26b","#6f9fe6","#b9a3e3","#6fc3a0","#f29bc4","#9ed39a","#e8c48a","#a5b4f0","#7cd1c6"];
+const CAT_COLORS = ["#ff9fb0","#ffd27a","#6cc1ea","#b9b4f5","#8fdcc3","#f5a6d7","#c5d3a3","#d9c7a3","#9db5f0","#7fd0d8"];
 let donutChart = null;
 
 const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
@@ -760,20 +760,20 @@ function buildSelects(){
 }
 // ---- カテゴリ カラー設定 ----
 const CAT_COLOR_MAP = {
-  "食費":"#f4a07a","日用雑貨":"#f4a07a","美容品":"#f4a07a","美容施術":"#f4a07a","衣服":"#f4a07a",
-  "交際費":"#6f9fe6","エンタメ":"#6f9fe6","サブスク":"#6f9fe6",
-  "教育・教養":"#6fc3a0","交通":"#6fc3a0",
-  "医療・保険":"#b9a3e3","固定費":"#b9a3e3",
-  "税金":"#d8b08c","特別費":"#d8b08c","調節費用":"#d8b08c",
-  "立て替え":"#b4c4c4","NMD":"#9ed39a",
+  "食費":"#ffb98a","日用雑貨":"#ffb98a","美容品":"#ffb98a","美容施術":"#ffb98a","衣服":"#ffb98a",
+  "交際費":"#6cc1ea","エンタメ":"#6cc1ea","サブスク":"#6cc1ea",
+  "教育・教養":"#8fdcc3","交通":"#8fdcc3",
+  "医療・保険":"#b9b4f5","固定費":"#b9b4f5",
+  "税金":"#e8c7a0","特別費":"#e8c7a0","調節費用":"#e8c7a0",
+  "立て替え":"#b0bec8","NMD":"#c5d3a3",
 };
 const CAT_GROUPS_DEF = [
-  { label:"日常生活",      cats:["食費","日用雑貨","美容品","美容施術","衣服"],  color:"#f4a07a" },
-  { label:"交流・楽しみ",  cats:["交際費","エンタメ","サブスク"],               color:"#6f9fe6" },
-  { label:"自己投資・移動",cats:["教育・教養","交通"],                           color:"#6fc3a0" },
-  { label:"医療・保険・固定",cats:["医療・保険","固定費"],                       color:"#b9a3e3" },
-  { label:"税金・特別・その他",cats:["税金","特別費","調節費用"],                color:"#d8b08c" },
-  { label:"立替・ノーマネー",cats:["立て替え","NMD"],                            color:"#9ed39a" },
+  { label:"日常生活",      cats:["食費","日用雑貨","美容品","美容施術","衣服"],  color:"#ffb98a" },
+  { label:"交流・楽しみ",  cats:["交際費","エンタメ","サブスク"],               color:"#6cc1ea" },
+  { label:"自己投資・移動",cats:["教育・教養","交通"],                           color:"#8fdcc3" },
+  { label:"医療・保険・固定",cats:["医療・保険","固定費"],                       color:"#b9b4f5" },
+  { label:"税金・特別・その他",cats:["税金","特別費","調節費用"],                color:"#e8c7a0" },
+  { label:"立替・ノーマネー",cats:["立て替え","NMD"],                            color:"#c5d3a3" },
 ];
 function catColor(name){ return CAT_COLOR_MAP[name] || "#888"; }
 
