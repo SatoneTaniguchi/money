@@ -31,6 +31,8 @@
 | 楽天ペイアプリの支払い通知（残高払いの分。iOS 27の通知オートメーション） | `rakutenpay_push` |
 | 楽天カードの確定明細 | `rakuten_stmt` |
 | ビューカードの速報メール／確報メール | `view_sokuho` ／ `view_kakuho` |
+| ビューカード（Apple Payの取引） | `view_wallet` |
+| エポスカード（Apple Payの取引／メール通知） | `epos_wallet` ／ `epos_mail`（確定明細は `epos_stmt`） |
 | メルカード（Apple Payの取引） | `meru_wallet` |
 | JQカード（Apple Payの取引） | `jq_wallet` |
 | 銀行の入金／出金通知 | `bank_in` ／ `bank_out`（`method` に銀行名も付ける） |
@@ -44,7 +46,10 @@
 2. 実行して、返事が `ok:true` になることを確かめます。
 3. アプリの「確認」タブにテストの1件が出たら成功です。「却下」で消します。
 
-## 2. Apple Pay（メルカード・JQカードなど）
+## 2. Apple Pay（ビューカード・エポスカード・メルカード・JQカードなど）
+
+カードごとに、オートメーションを1つずつ作ります（`source` だけ変えます。ビューカード=`view_wallet`、エポスカード=`epos_wallet`、メルカード=`meru_wallet`、JQカード=`jq_wallet`）。
+ビューカードのSuicaチャージも、この取引として届き、支出に数えます（使った分のSuica利用は送りません）。
 
 - 「オートメーション」→「個人用オートメーション」→「**トランザクション**（Wallet）」を選びます。
 - 対象のカードを選び、実行時に確認しない設定にします。

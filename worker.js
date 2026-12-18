@@ -1078,7 +1078,7 @@ const IB = {
 const PLACEHOLDER = "(確認中)";
 const OPEN_STATES = ["AI待ち", "未確認", "重複の疑い", "確定"];   // 結びつけ候補を探す対象（確定済みも含めて二重登録を防ぐ）
 
-const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド" };
+const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド", epos: "エポスカード" };
 const BANKS = ["楽天銀行", "東京スター銀行", "福岡銀行", "西日本シティ銀行"];
 
 // 取り込み元の一覧。family が同じものだけ「同じ取引」として結びつけ得る
@@ -1099,7 +1099,7 @@ SOURCES.manual = { family: null, method: null, stage: 0, from: "手入力" };
 
 // 支出にしない（資金移動）と判定できる銀行出金の相手
 const CHARGE_RE = /楽天ペイ\s*残高\s*チャージ|楽天ペイ.{0,6}チャージ|ラクテンペイ.{0,6}チャージ/;   // 楽天ペイへのチャージは資金移動（使った分を数える）
-const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セゾン|メルカード|メルペイ|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
+const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セゾン|メルカード|メルペイ|エポス|EPOS|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
 const INVEST_RE = /楽天証券|ラクテンショウケン/;
 const SUICA_RE = /Suica|スイカ|JR東日本|ＪＲ東日本/i;
 
