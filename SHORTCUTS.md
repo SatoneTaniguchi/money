@@ -28,6 +28,7 @@
 | 楽天カードのアプリ通知 | `rakuten_push` |
 | 楽天カードの速報メール | `rakuten_mail` |
 | 楽天ペイの利用内容確認メール | `rakutenpay_mail` |
+| 楽天ペイアプリの支払い通知（残高払いの分。iOS 27の通知オートメーション） | `rakutenpay_push` |
 | 楽天カードの確定明細 | `rakuten_stmt` |
 | ビューカードの速報メール／確報メール | `view_sokuho` ／ `view_kakuho` |
 | メルカード（Apple Payの取引） | `meru_wallet` |

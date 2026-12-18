@@ -1089,6 +1089,7 @@ for (const [k, name] of Object.entries(CARDS)) {
 }
 SOURCES.view_sokuho = { ...SOURCES.view_mail, from: "Gmail" };   // ビューカード速報メール
 SOURCES.view_kakuho = { family: "view", method: "ビューカード", stage: 1, from: "Gmail" };   // ビューカード確報メール
+SOURCES.rakutenpay_push = { family: "rakuten", method: "楽天カード", stage: 0, from: "通知", pay: "楽天ペイ" };   // 楽天ペイアプリの支払い通知（ショートカット）
 SOURCES.rakutenpay_mail = { family: "rakuten", method: "楽天カード", stage: 0, from: "Gmail", pay: "楽天ペイ" };
 SOURCES.paypay_push = { family: null, method: "PayPay", stage: 0, from: "通知" };
 SOURCES.wallet_suica = { family: null, method: "Suica", stage: 0, from: "通知", ignore: true };   // Suicaは「チャージ」で数える方式。使った分は記録しない
@@ -1097,6 +1098,7 @@ SOURCES.bank_out = { family: null, method: null, stage: 0, from: "銀行", bank:
 SOURCES.manual = { family: null, method: null, stage: 0, from: "手入力" };
 
 // 支出にしない（資金移動）と判定できる銀行出金の相手
+const CHARGE_RE = /楽天ペイ\s*残高\s*チャージ|楽天ペイ.{0,6}チャージ|ラクテンペイ.{0,6}チャージ/;   // 楽天ペイへのチャージは資金移動（使った分を数える）
 const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セゾン|メルカード|メルペイ|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
 const INVEST_RE = /楽天証券|ラクテンショウケン/;
 const SUICA_RE = /Suica|スイカ|JR東日本|ＪＲ東日本/i;
@@ -1203,6 +1205,7 @@ function classifyObs(src, o) {
   if (src === "bank_in") return { kind: "収入" };
   if (src === "manual") return { kind: "要判定" };
   if (meta?.family) {
+    if (CHARGE_RE.test(text)) return { kind: "資金移動", sure: true, why: "楽天ペイ残高へのチャージ（使った分を数えるため支出にしない）" };
     if (INVEST_RE.test(text)) return { kind: "投資" };
     return { kind: "支出" };
   }
@@ -1339,6 +1342,12 @@ async function mergeObservation(env, row, o, obsKey, meta) {
       state = rule ? "未確認" : "AI待ち";
     }
     if (INVEST_RE.test(o.store) && row.kind === "支出") props[IB.kind] = sel("投資");
+    if (CHARGE_RE.test(o.store) && row.kind === "支出" && row.state !== "確定" && row.by !== "人") {
+      // 速報には店名がない。確定版で「楽天ペイ残高 チャージ」と分かったら、支出から外す
+      Object.assign(props, { [IB.kind]: sel("資金移動"), [IB.state]: sel("対象外"), [IB.cat]: rt(""), [IB.sub]: rt(""), [IB.by]: sel(null), [IB.conf]: sel(null) });
+      props[IB.basis] = rt(`${row.basis} | ${note} → 楽天ペイ残高へのチャージなので対象外`);
+      state = "対象外";
+    }
   }
   if (row.state === "確定") props[IB.basis] = rt(`${row.basis} | 確定後に届いた: ${note}${o.store ? "（店名: " + o.store + "）" : ""}`);
   await notion(env, `pages/${row.id}`, "PATCH", { properties: props });
