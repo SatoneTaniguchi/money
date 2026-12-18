@@ -40,7 +40,8 @@ function run() {
   var label = GmailApp.getUserLabelByName(DONE_LABEL) || GmailApp.createLabel(DONE_LABEL);
   var sent = 0, failed = 0;
   SOURCES.forEach(function (src) {
-    var threads = GmailApp.search(src.query + ' -label:' + DONE_LABEL + ' newer_than:30d', 0, 30);
+    // 速報メールを先に、確定版メールをあとに送るため、古い順に処理する（窓口が「同じ取引」を正しく1件にまとめられる）
+    var threads = GmailApp.search(src.query + ' -label:' + DONE_LABEL + ' newer_than:30d', 0, 100).reverse();
     threads.forEach(function (th) {
       var ok = true;
       th.getMessages().forEach(function (msg) {
