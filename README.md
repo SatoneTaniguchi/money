@@ -105,14 +105,44 @@ curl -X POST "$BASE/add" \
 - `kurashi.html`：家計簿と日記を1つにまとめたアプリ。ホーム画面にはこれを追加する（アイコン `kurashi-*.png`、設定 `kurashi.webmanifest`）。
   - 下のタブ「1日」：その日のお金（家計簿）・つぶやき・日記を1画面で見る。日付は ‹ › と日付タップで移動。
   - 「家計簿」タブ＝`index2.html`、「日記」タブ＝`diary.html` をそのまま中に表示。
-- `diary.html`：LIFELOG リポジトリの `lifelog4.html` を写したもの（気分の画像 `1〜5.jpeg` も）。日記を直すときはこちらを直す。
+- `diary.html`：日記の画面（気分の画像 `1〜5.jpeg` も）。日記を直すときはこのファイルを直す。
 - データは今まで通り Notion。キーは Worker 側（家計簿 `dry-shadow-b5c5`、日記 `divine-voice-245a`）。
 
 ---
+
+## ファイルの構成（2026-12-18 に一本化）
+元ファイルは**このリポジトリだけ**です（LIFELOG リポジトリは `kurashi.html#diary` への転送ページだけになりました）。
+
+| ファイル | 役割 |
+|---|---|
+| `kurashi.html` | アプリの入口（1日・家計簿・日記） |
+| `index2.html` / `diary.html` | 家計簿／日記の画面 |
+| `index.html` | 旧い入口。`kurashi.html` へ転送するだけ |
+| `theme.css` / `theme-money.css` | 色・書体（変えるときはここ） |
+| `auth.js` | 合言葉の入力と送信 |
+| `worker.js` + `wrangler.toml` | 家計簿用 Worker（`dry-shadow-b5c5`） |
+| `diary-worker/` | 日記・つぶやき用 Worker（`divine-voice-245a`）。LIFELOG から移動 |
+
+## 合言葉をかける（任意）
+Worker に合言葉を登録すると、URL を知っているだけの人はデータを読み書きできなくなります。
+**家計簿用・日記用の両方**に、同じ値を登録してください。
+
+```bash
+# 家計簿用（このフォルダ）
+npx wrangler secret put APP_PASSCODE
+# 日記用
+cd diary-worker && npx wrangler secret put APP_PASSCODE
+```
+
+1. 先に、両方の Worker のコードを更新する（`worker.js` と `diary-worker/worker.js`）
+2. 次に `APP_PASSCODE` を登録する
+3. アプリを開くと合言葉を聞かれる。はじめの1回だけ入力すれば、その端末に保存される
+
+登録しないあいだは、今までどおり合言葉なしで使えます。日本語の合言葉も使えます。
 
 ## デザインの統一（2026-12-18）
 くらしログ・家計簿・日記を「シンプルでかわいい」見た目に揃えました。
 - `theme.css`：3画面で共通の色・書体（Zen Maru Gothic）・角丸。**色を変えたいときは、まずこの `:root` だけ触る**
 - `theme-money.css`：家計簿（`index2.html`）だけの見た目
 - 配色：クリーム地 ＋ ロゴのクマの青（メイン）＋ パステルのピンク／ミント／バターの差し色
-- 日記の元ファイル（LIFELOG の `lifelog4.html`）は昔の紫のままなので、日記を直すときは `diary.html` 側を直す
+- 日記を直すときは `diary.html`（このリポジトリ）を直す

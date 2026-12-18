@@ -1,0 +1,8 @@
+name = "divine-voice-245a"        # Cloudflare 上の日記用Workerの名前
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+# --- 秘密の値は secret として別途登録します（ここには書かない）---
+#   npx wrangler secret put NOTION_TWEET_KEY
+#   npx wrangler secret put NOTION_DIARY_KEY
+#   npx wrangler secret put APP_PASSCODE     # 合言葉（任意。登録すると全APIに合言葉が必要になる）

@@ -27,12 +27,12 @@ const SUBCATS = {
   "美容品":    ["メイク","スキンケア・ヘアケア","美容ツール"],
   "美容施術":  ["クリニック","美容院・サロン"],
   "衣服":      ["服","靴・バッグ","ファッション小物"],
-  "エンタメ":  ["ゲーム・趣味","チケット・映画","エンタメ本・マンガ"],
+  "エンタメ":  ["ゲーム・趣味","チケット・映画","エンタメ本"],
   "サブスク":  ["エンタメサブスク","ツール・アプリサブスク"],
   "教育・教養": ["教養本・書籍","勉強・レッスン"],
   "交通":      ["電車・バス","タクシー","クルマ"],
   "医療・保険": ["病院・歯医者","医療の薬","保険"],
-  "固定費":    ["家賃","電気代","ガス代","水道代","通信費"],
+  "固定費":    ["家賃","電気代","ガス代","水道費","通信費"],
   "税金":      ["税金"],
   "特別費":    ["旅行・帰省","家電・家具"],
   "立て替え":  ["会社への立替","友人への立替"],
@@ -43,8 +43,27 @@ for (const [p, subs] of Object.entries(SUBCATS)) for (const s of subs) SUB_PAREN
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, X-App-Key",
 };
+
+
+// ---------- 合言葉による認証（任意）----------
+// Cloudflare の Secret に APP_PASSCODE を登録すると、すべてのリクエストに合言葉（X-App-Key ヘッダー）が必要になる。
+// 未登録のあいだは、今までどおり誰でもアクセスできる（先にコードだけ更新しても壊れない）。
+//   登録：npx wrangler secret put APP_PASSCODE
+async function sha256(text) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+async function authOk(request, env) {
+  if (!env.APP_PASSCODE) return true;
+  // ヘッダーには日本語を直接入れられないので、アプリは合言葉を URL エンコードして送ってくる
+  let given = request.headers.get("X-App-Key") || "";
+  try { given = decodeURIComponent(given); } catch (e) { /* そのまま比較 */ }
+  const a = await sha256(given), b = await sha256(String(env.APP_PASSCODE));
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];   // 長さ・内容に依らず一定時間で比較
+  return diff === 0;
+}
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -771,6 +790,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     try {
+      if (!(await authOk(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
       if (url.pathname === "/options" && request.method === "GET") {
         return json(await getOptions(env));
       }

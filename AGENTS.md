@@ -5,13 +5,20 @@ Muse・Claude など、どのAIエージェントでも、このファイルを�
 
 ## 1. 全体像
 
-- アプリ本体：GitHub Pages で公開している静的サイト（このリポジトリ）。
-  - `kurashi.html` … 入れ物（1日／家計簿／日記の3タブ）
+**このリポジトリ（money）が唯一の元ファイルです。** LIFELOG リポジトリは古い版が残っているだけなので、触らない。
+
+- アプリ本体：GitHub Pages で公開している静的サイト。
+  - `kurashi.html` … 入れ物（1日／家計簿／日記の3タブ）。`#diary` `#money` を付けて開くと、そのタブが開く
   - `index2.html` … 家計簿
-  - `diary.html` … 日記（LIFELOG リポジトリの `lifelog4.html` の写し。**直すのはこちら**）
+  - `diary.html` … 日記
+  - `index.html` … 旧い入口。`kurashi.html` へ転送するだけ
   - `theme.css` / `theme-money.css` … 共通の色・書体（色を変えるときはここ）
+  - `auth.js` … 合言葉の入力と送信（3画面が共通で読み込む）
 - データ：すべて Notion。
-- 橋渡し：Cloudflare Worker（`worker.js`）が Notion API を呼ぶ。アプリはこの Worker 経由で読み書きする。
+- 橋渡し：Cloudflare Worker が Notion API を呼ぶ。Worker は **2つ**ある。
+  - `worker.js` … 家計簿用（`dry-shadow-b5c5`）。設定は `wrangler.toml`
+  - `diary-worker/` … 日記・つぶやき用（`divine-voice-245a`）。設定は `diary-worker/wrangler.toml`
+- どちらの Worker も、Cloudflare に**手作業で反映**する（コードを直しただけでは動き出さない）。
 
 ## 2. AIが守る大原則
 
@@ -98,7 +105,15 @@ JQカード／ビックカメラsuicaカード／富士通カード／楽天カ�
 - 画面確認は、Notionに繋がらない環境ではダミーデータを差し込んで行う（API：`/options` `/summary` `/bills` `/importlog` など）。
 - 秘密情報（`NOTION_TOKEN` など）はリポジトリに書かない。Cloudflare の secret に置く。
 
-## 7. 既知の注意点（直す前に人に相談）
+## 7. 合言葉（認証）
 
-- Worker のサブカテゴリー名が Notion とずれている：Worker `エンタメ本・マンガ`／`水道代` ↔ Notion `エンタメ本`／`水道費`。アプリから登録すると Notion に別の選択肢が増える。
-- Worker の登録系 API（`/add` `/delete` `/update` など）には認証がない。URLを知っていれば誰でも書き込める。AI用の入口を広げる前に、トークン認証を追加するのが望ましい。
+- 両方の Worker は、Cloudflare の Secret に `APP_PASSCODE` を登録すると、全リクエストに合言葉（`X-App-Key` ヘッダー）が必要になる。**未登録のあいだは従来どおり誰でもアクセスできる。**
+- アプリは、Worker が 401 を返したときだけ合言葉を聞き、この端末に保存して自動でやり直す（`auth.js`）。
+- ヘッダーに日本語は入れられないので、アプリは合言葉を URL エンコードして送り、Worker が戻して比較する。
+- AI がアプリの API を直接呼ぶときも、同じ `X-App-Key` を付ける。合言葉は人から渡されたものだけを使い、ファイルやNotionには書かない。
+- 反映の順番：①両方の Worker のコードを更新 → ②`APP_PASSCODE` を両方に同じ値で登録 → ③アプリを開いて合言葉を入力。
+
+## 8. 既知の注意点
+
+- サブカテゴリー名は Notion が正（`エンタメ本` `水道費`）。Worker の `SUBCATS` はこれに合わせてある。Notion 側で名前を変えたら Worker も直す。
+- 取引候補を「確定」して本体の家計簿に移す処理は、まだアプリにない（候補の確認は Notion 上で行う）。

@@ -6,7 +6,7 @@
 <title>くらしログ</title>
 <!--
   くらしログ（家計簿＋日記）2026-12-10
-  ・家計簿（index2.html）と日記（diary.html ＝ LIFELOG の lifelog4.html を写したもの）を1つのアプリにまとめた入れ物。
+  ・家計簿（index2.html）と日記（diary.html）を1つのアプリにまとめた入れ物。元ファイルはこのリポジトリだけ。
   ・下のタブ：「1日」＝その日の日記・つぶやき・お金を1画面で見る／「家計簿」「日記」＝それぞれのアプリをそのまま中に表示。
   ・データの置き場所は今まで通り Notion（家計簿は Worker dry-shadow-b5c5、日記は divine-voice-245a 経由）。キーはどちらも Worker 側。
 -->
@@ -90,6 +90,7 @@
   .dy .row b{color:var(--navy2);font-size:12px;margin-right:4px}
   .loading{font-size:12px;color:var(--sub)}
 </style>
+<script src="auth.js"></script>
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
@@ -300,6 +301,8 @@ document.addEventListener('visibilitychange', () => {
 window._lastToday = todayStr();
 
 loadDay(false);
+if (location.hash === '#diary') go('diary');
+if (location.hash === '#money') go('money');
 </script>
 </body>
 </html>
