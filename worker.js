@@ -1222,7 +1222,12 @@ async function inboxPush(request, env) {
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   if (diff !== 0) return json({ ok: false, error: "unauthorized" }, 401);
 
-  const body = await request.json();
+  return inboxIngest(env, await request.json());
+}
+
+// 受け取り処理の本体。ショートカット・Gmail取込（鍵つき窓口）と、AIの個別取り込み（/inbox/import）が同じ道を通る。
+// ＝ 同じ観測キーの二重取り込み防止・結びつけ・家計簿本体との突き合わせが、誰が入れても必ず働く
+async function inboxIngest(env, body) {
   const src = String(body.source || "");
   const meta = SOURCES[src];
   if (!meta) return json({ ok: false, error: "source が不明です", sources: Object.keys(SOURCES) }, 400);
@@ -1277,6 +1282,10 @@ async function inboxPush(request, env) {
   if (meta.pay) basis = `楽天ペイ: ${basis}`;
   if (cls.kind === "資金移動" && cls.sure) { state = "対象外"; basis = cls.why + (raw ? ` / ${raw}` : ""); }
   else if (cands.length > 1) { state = "重複の疑い"; basis += ` / 同じ金額の候補が${cands.length}件あり、自動で結びつけていません`; }
+  else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
+    const twins = await findLedgerTwin(env, o);
+    state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
+  }
   else if (cls.kind === "支出" && hasStore) {
     const rule = (await getRules(env))[normStore(store)];
     if (rule) { category = rule.cat; sub = rule.sub; by = "ルール"; conf = "高"; state = "未確認"; basis += ` / 過去${rule.n}回、同じカテゴリで確定`; }
@@ -1316,6 +1325,24 @@ async function inboxPush(request, env) {
     }
   }
   return json({ ok: true, action: cands.length > 1 ? "flagged" : "created", id: created.id, state });
+}
+
+// 家計簿本体に、同じ金額・前後1日の記録があるか（手入力や別経路で入れ済みの取引を二重に入れない）。店名の一部を返す
+async function findLedgerTwin(env, o) {
+  try {
+    const dateProp = await findDateProp(env, env.DB_TX);
+    const titleProp = await getTitleProp(env, env.DB_TX);
+    const d = (n) => new Date(Date.parse(o.date + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+    const res = await notion(env, `databases/${env.DB_TX}/query`, "POST", {
+      page_size: 5,
+      filter: { and: [
+        { property: P.amount, number: { equals: o.amount } },
+        { property: dateProp, date: { on_or_after: d(-1) } },
+        { property: dateProp, date: { on_or_before: d(1) } },
+      ] },
+    });
+    return res.results.map((p) => (p.properties[titleProp]?.title || []).map((t) => t.plain_text).join("") || "(無題)");
+  } catch { return []; }   // 突き合わせに失敗しても、取り込み自体は止めない
 }
 
 // 同じ取引かもしれない既存の行を探す（family・支払い手段・金額が同じ、日付が近い、同じ取り込み元をまだ持っていない）
@@ -1403,6 +1430,16 @@ async function inboxApp(request, env, url) {
   }
   if (!post) return json({ ok: false, error: "not found" }, 404);
   const input = await request.json();
+  if (path === "/inbox/import") {   // AIの個別取り込み用：鍵つき窓口と同じ処理（重複防止つき）。1回8件まで（Notionの呼び出し回数の上限のため）
+    const list = Array.isArray(input.items) ? input.items : [];
+    if (!list.length || list.length > 8) return json({ ok: false, error: "items は1〜8件で送ってください" }, 400);
+    const results = [];
+    for (const it of list) {
+      try { results.push(await (await inboxIngest(env, it)).json()); }
+      catch (e) { results.push({ ok: false, error: String(e.message || e) }); }
+    }
+    return json({ ok: true, results });
+  }
   if (!input.id) return json({ ok: false, error: "id が必要です" }, 400);
 
   if (path === "/inbox/reject") {
@@ -1455,6 +1492,8 @@ async function confirmCandidate(env, input) {
     account: input.account || row.account,
   };
   if (!f.date || !f.amount || !f.category) throw new Error("日付・金額・カテゴリーが必要です");
+  // 入ってきたお金（受け取り・収入）は、口座を「入金」側に入れる（立て替えの戻りなど、カテゴリが収入でなくても）
+  if (row.kind === "収入" && f.account) { f.accountIn = f.account; f.account = undefined; }
   const lock = { [IB.state]: sel("確定"), [IB.tx]: { url: null } };
   await notion(env, `pages/${row.id}`, "PATCH", { properties: lock });
   try {
