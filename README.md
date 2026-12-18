@@ -1,5 +1,7 @@
 # Notion家計簿 Worker — セットアップ手順
 
+> 🤖 AI（Muse・Claudeなど）で作業するときは、まず [`AGENTS.md`](AGENTS.md) を読んでください。取引の登録ルールやNotionの構成がまとまっています。
+
 ブラウザ(アプリ)とNotionの間に立つ「中継役」です。Notionのトークンはこの
 Workerの中だけに保管され、ブラウザやGitHubには出ません。
 
