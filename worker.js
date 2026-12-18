@@ -1078,7 +1078,7 @@ const IB = {
 const PLACEHOLDER = "(確認中)";
 const OPEN_STATES = ["AI待ち", "未確認", "重複の疑い", "確定"];   // 結びつけ候補を探す対象（確定済みも含めて二重登録を防ぐ）
 
-const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド", epos: "エポスカード" };
+const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド" };
 const BANKS = ["楽天銀行", "東京スター銀行", "福岡銀行", "西日本シティ銀行"];
 
 // 取り込み元の一覧。family が同じものだけ「同じ取引」として結びつけ得る
@@ -1087,6 +1087,8 @@ for (const [k, name] of Object.entries(CARDS)) {
   for (const s of ["push", "mail", "wallet"]) SOURCES[`${k}_${s}`] = { family: k, method: name, stage: 0, from: s === "mail" ? "Gmail" : "通知" };
   SOURCES[`${k}_stmt`] = { family: k, method: name, stage: 1, from: "カード明細" };
 }
+// JQカード＝エポスカード（同じカード）。epos_◯◯ という名前で送られても JQカード として扱う
+for (const s of ["push", "mail", "wallet", "stmt"]) SOURCES[`epos_${s}`] = SOURCES[`jq_${s}`];
 SOURCES.view_sokuho = { ...SOURCES.view_mail, from: "Gmail" };   // ビューカード速報メール
 SOURCES.view_kakuho = { family: "view", method: "ビューカード", stage: 1, from: "Gmail" };   // ビューカード確報メール
 SOURCES.rakutenpay_push = { family: "rakuten", method: "楽天カード", stage: 0, from: "通知", pay: "楽天ペイ" };   // 楽天ペイアプリの支払い通知（ショートカット）
