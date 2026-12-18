@@ -94,7 +94,7 @@ function subOptions(cat, sel){
   const subs = (OPT.subcats && OPT.subcats[cat]) || [];
   return '<option value="">サブカテゴリー</option>' + subs.map(n => '<option' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
 }
-const ACC_HINT = { 'ビューカード': 'ビックカメラsuicaカード' };   // 推測の候補。確定時に人が選び直せる
+const ACC_HINT = { 'ビューカード': 'ビックカメラsuicaカード', '会社ゴールド': '会社ゴールドカード' };   // 推測の候補。確定時に人が選び直せる
 function defaultAcc(r){
   const names = (OPT.accounts || []).map(a => a.name);
   let saved = ''; try { saved = localStorage.getItem('ibx_acc_' + r.method) || ''; } catch (e) {}
