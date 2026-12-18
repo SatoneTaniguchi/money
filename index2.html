@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>家計簿 LIFE LOG</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Shippori+Mincho+B1:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,15 +15,15 @@
 <style>
   /* ===== あなたのWorkerのURL（変える時はここだけ） ===== */
   :root{
-    --bg:#f6f3ec; --card:#ffffff; --ink:#3b3b3b; --sub:#a8a29e;
+    --bg:#fffaf2; --card:#ffffff; --ink:#3b3b3b; --sub:#a8a29e;
     --navy:#3a4a63; --navy2:#566b88; --green:#3f7d5c; --red:#c2563f; --blue:#4a6fa5;
     --good:#bcd3a8; --over:#ff7a66;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--ink);
-    font-family:'Zen Kaku Gothic New',sans-serif;
+    font-family:'Zen Maru Gothic',sans-serif;
     display:flex;justify-content:center;min-height:100vh}
-  .mincho{font-family:'Shippori Mincho B1',serif}
+  .mincho{font-family:'Zen Maru Gothic',sans-serif}
   .app{width:100%;max-width:440px;position:relative;padding-bottom:110px}
   .tabular{font-variant-numeric:tabular-nums}
 
@@ -34,10 +34,10 @@
   .mnav{display:flex;align-items:center;gap:4px;font-size:14px}
   .mnav button{background:none;border:none;padding:6px;border-radius:50%;color:var(--ink);cursor:pointer;font-size:16px;line-height:1}
   .mnav button:disabled{opacity:.25}
-  .mlabel{font-family:'Shippori Mincho B1',serif;font-weight:700;width:78px;text-align:center}
+  .mlabel{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;width:78px;text-align:center}
 
   section{padding:0 20px}
-  .hero{border-radius:24px;padding:24px;color:#fff;box-shadow:0 8px 24px rgba(58,74,99,.25);
+  .hero{border-radius:24px;padding:24px;color:#fff;box-shadow:0 8px 24px rgba(74,127,216,.25);
     background:linear-gradient(150deg,var(--navy),var(--navy2));animation:rise .5s ease both}
   .hero .row{display:flex;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.7)}
   .hero .mid{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
@@ -52,25 +52,25 @@
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
   .stat{background:var(--card);border-radius:16px;padding:12px 0;text-align:center}
   .stat .l{font-size:11px;color:var(--sub)}
-  .stat .v{font-family:'Shippori Mincho B1',serif;font-weight:700;font-size:15px;margin-top:2px}
+  .stat .v{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px;margin-top:2px}
 
-  .tabs{display:flex;background:rgba(168,162,158,.25);border-radius:99px;padding:4px;font-size:13px;margin:24px 20px 0}
-  .tabs button{flex:1;border:none;background:none;padding:7px 0;border-radius:99px;color:var(--sub);cursor:pointer;font-family:inherit}
-  .tabs button.on{background:#fff;font-weight:700;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .tabs{display:flex;background:rgba(74,127,216,.10);border-radius:99px;padding:4px;font-size:12px;margin:24px 20px 0}
+  .tabs button{flex:1;white-space:nowrap;border:none;background:none;padding:7px 0;border-radius:99px;color:var(--sub);cursor:pointer;font-family:inherit}
+  .tabs button.on{background:#fff;font-weight:700;color:var(--brand-d);box-shadow:0 1px 5px rgba(74,127,216,.18)}
 
   .list{padding:16px 20px 0;display:flex;flex-direction:column;gap:8px}
   .ccard{background:var(--card);border-radius:16px;padding:16px}
   .ccard .top{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
   .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}
   .ccard .share{color:var(--sub);font-size:12px;margin-left:6px}
-  .cbar{height:6px;border-radius:99px;background:#f0ede6;overflow:hidden;margin-top:8px}
+  .cbar{height:6px;border-radius:99px;background:#f3ecdf;overflow:hidden;margin-top:8px}
   .cbar > i{display:block;height:100%;border-radius:99px}
   .ccard .note{font-size:11px;margin-top:4px;color:var(--sub)}
 
   .txrow{background:var(--card);border-radius:16px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
   .txrow .m{font-size:14px;font-weight:700}
   .txrow .s{font-size:11px;color:var(--sub);margin-top:2px}
-  .txrow .a{font-family:'Shippori Mincho B1',serif;font-weight:700}
+  .txrow .a{font-family:'Zen Maru Gothic',sans-serif;font-weight:700}
   .del{background:none;border:none;font-size:16px;cursor:pointer;padding:4px 2px 4px 10px;
     opacity:.4;flex-shrink:0;transition:opacity .2s}
   .del:active{opacity:1}
@@ -78,13 +78,13 @@
   .donut-wrap{background:var(--card);border-radius:16px;padding:16px;position:relative}
   .donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
   .donut-center .l{font-size:11px;color:var(--sub)}
-  .donut-center .v{font-family:'Shippori Mincho B1',serif;font-weight:700;font-size:20px}
+  .donut-center .v{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:20px}
 
   .empty{text-align:center;color:var(--sub);font-size:14px;padding:32px 0}
 
   .fab{position:fixed;bottom:24px;left:50%;transform:translateX(calc(220px - 50% - 8px));
     width:56px;height:56px;border-radius:50%;background:var(--navy);color:#fff;border:none;
-    font-size:28px;cursor:pointer;box-shadow:0 8px 20px rgba(58,74,99,.4);z-index:20;
+    font-size:28px;cursor:pointer;box-shadow:0 8px 20px rgba(74,127,216,.4);z-index:20;
     display:flex;align-items:center;justify-content:center}
   .fab:active{transform:translateX(calc(220px - 50% - 8px)) scale(.94)}
   @media(max-width:456px){
@@ -95,14 +95,14 @@
   /* シート */
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:30;display:flex;align-items:flex-end;justify-content:center}
   .sheet{width:100%;max-width:440px;background:var(--bg);border-radius:24px 24px 0 0;padding:24px 24px 32px;animation:slideup .3s ease;max-height:90vh;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
-  .sheet h2{position:sticky;top:0;z-index:3;margin:-24px -24px 16px;padding:20px 24px 12px;background:var(--bg);border-radius:24px 24px 0 0;font-size:18px;font-weight:700;font-family:'Shippori Mincho B1',serif;display:flex;justify-content:space-between;align-items:center}
+  .sheet h2{position:sticky;top:0;z-index:3;margin:-24px -24px 16px;padding:20px 24px 12px;background:var(--bg);border-radius:24px 24px 0 0;font-size:18px;font-weight:700;font-family:'Zen Maru Gothic',sans-serif;display:flex;justify-content:space-between;align-items:center}
   .sheet .x{background:none;border:none;font-size:22px;color:var(--sub);cursor:pointer;padding:6px 8px;margin:-6px -8px;line-height:1}
   .seg{display:flex;background:rgba(168,162,158,.25);border-radius:99px;padding:4px;font-size:14px;margin-bottom:16px}
   .seg button{flex:1;border:none;background:none;padding:8px 0;border-radius:99px;color:var(--sub);cursor:pointer;font-family:inherit}
   .seg button.on{background:#fff;font-weight:700;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
   label.fld{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
   input,select{width:100%;background:#fff;border:none;border-radius:12px;padding:12px;font-size:14px;font-family:inherit;outline:none;color:var(--ink)}
-  input.amount{font-family:'Shippori Mincho B1',serif;font-size:24px}
+  input.amount{font-family:'Zen Maru Gothic',sans-serif;font-size:24px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
   .mb{margin-bottom:16px}
   .submit{width:100%;padding:14px;border:none;border-radius:12px;background:var(--navy);color:#fff;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;margin-top:8px}
@@ -135,7 +135,7 @@
   .rrow{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;position:relative}
   .rrow.off{opacity:.45}
   .rrow.dup{box-shadow:0 0 0 1.5px var(--over) inset}
-  .rrow.needcat{box-shadow:0 0 0 2px var(--over) inset;background:#faece7}
+  .rrow.needcat{box-shadow:0 0 0 2px var(--over) inset;background:#fff0ec}
   .rrow.needcat .rcat{border:2px solid var(--over);border-radius:8px}
   .rrow .rtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}
   .rrow .rchk{width:20px;height:20px;flex-shrink:0;accent-color:var(--navy)}
@@ -144,7 +144,7 @@
   .badge.dup{background:var(--over);color:#fff}
   .rgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .rgrid input,.rgrid select{padding:8px;font-size:13px;border-radius:8px}
-  .rgrid .ramount{font-family:'Shippori Mincho B1',serif;font-size:16px}
+  .rgrid .ramount{font-family:'Zen Maru Gothic',sans-serif;font-size:16px}
   .rgrid .full{grid-column:1 / -1}
   .review-foot{padding-top:12px}
   .scanload{text-align:center;color:var(--sub);font-size:13px;padding:40px 0}
@@ -169,19 +169,19 @@
   /* ===== カレンダー ===== */
   .cal-nav{display:flex;align-items:center;justify-content:space-between;padding:0 4px 12px}
   .cal-nav button{background:none;border:none;font-size:18px;color:var(--ink);cursor:pointer;padding:4px 8px}
-  .cal-nav .cal-title{font-family:'Shippori Mincho B1',serif;font-weight:700;font-size:15px}
+  .cal-nav .cal-title{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px}
   .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
   .cal-dow{text-align:center;font-size:10px;color:var(--sub);padding:4px 0}
-  .cal-dow:first-child{color:#c2563f}
-  .cal-dow:last-child{color:#4a6fa5}
+  .cal-dow:first-child{color:#ee7f6a}
+  .cal-dow:last-child{color:#6f9fe6}
   .cal-cell{min-height:56px;border-radius:10px;background:var(--card);padding:4px 3px 2px;cursor:pointer;position:relative;transition:background .15s}
-  .cal-cell:active{background:#e8e4db}
+  .cal-cell:active{background:#f3ecdf}
   .cal-cell.today{box-shadow:0 0 0 2px var(--navy) inset}
   .cal-cell.other-month{opacity:.35}
-  .cal-cell.selected{background:#e8e2d6;box-shadow:0 0 0 2px var(--navy) inset}
+  .cal-cell.selected{background:#e8f0fc;box-shadow:0 0 0 2px var(--navy) inset}
   .cal-cell .cday{font-size:11px;font-weight:700;text-align:center;line-height:1}
-  .cal-cell:nth-child(7n+1) .cday{color:#c2563f}
-  .cal-cell:nth-child(7n) .cday{color:#4a6fa5}
+  .cal-cell:nth-child(7n+1) .cday{color:#ee7f6a}
+  .cal-cell:nth-child(7n) .cday{color:#6f9fe6}
   .cal-cell .cdots{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;justify-content:center}
   .cdot-tx{width:6px;height:6px;border-radius:50%;background:var(--red)}
   .cdot-bill{width:6px;height:6px;border-radius:50%;background:var(--blue)}
@@ -189,10 +189,10 @@
   /* 日付詳細ポップオーバー */
   .day-detail{background:var(--card);border-radius:16px;padding:14px;margin-top:8px}
   .day-detail .dd-head{font-size:13px;font-weight:700;margin-bottom:10px;color:var(--navy)}
-  .day-detail .dd-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px solid #f0ede6}
+  .day-detail .dd-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:6px 0;border-bottom:1px solid #f3ecdf}
   .day-detail .dd-row:last-child{border-bottom:none}
   .day-detail .dd-cat{font-size:10px;color:var(--sub);margin-top:1px}
-  .day-detail .dd-amt{font-family:'Shippori Mincho B1',serif;font-weight:700}
+  .day-detail .dd-amt{font-family:'Zen Maru Gothic',sans-serif;font-weight:700}
   .day-detail .dd-bill{color:var(--blue)}
 
   /* ===== 支払管理 ===== */
@@ -206,7 +206,7 @@
   .bill-name{font-size:14px;font-weight:700}
   .bill-sub{font-size:11px;color:var(--sub);margin-top:2px}
   .bill-right{text-align:right;flex-shrink:0}
-  .bill-amt{font-family:'Shippori Mincho B1',serif;font-weight:700;font-size:14px}
+  .bill-amt{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:14px}
   .bill-day{font-size:11px;color:var(--sub);margin-top:2px}
   .bill-actions{display:flex;gap:6px;margin-top:6px}
   .bill-del{background:none;border:none;font-size:14px;cursor:pointer;opacity:.4;padding:2px}
@@ -219,16 +219,16 @@
   .upcoming-banner .ub-row .ub-soon{font-size:10px;background:rgba(255,255,255,.2);border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:middle}
   .bills-total{background:var(--card);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
   .bills-total .bt-label{font-size:12px;color:var(--sub)}
-  .bills-total .bt-val{font-family:'Shippori Mincho B1',serif;font-weight:700;font-size:16px}
+  .bills-total .bt-val{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:16px}
   .bill-enable{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin:6px 2px 2px;cursor:pointer}
   .bill-enable input{width:auto;accent-color:var(--navy)}
   .bill-card.bill-off{opacity:.5}
 
   /* ── 取込記録 ── */
   .ilog-wrap{padding:4px 0 24px}
-  .ilog-add-btn{width:100%;padding:12px;border:2px dashed rgba(58,74,99,.3);border-radius:14px;
+  .ilog-add-btn{width:100%;padding:12px;border:2px dashed rgba(74,127,216,.3);border-radius:14px;
     background:none;color:var(--navy);font-family:inherit;font-size:14px;cursor:pointer;margin-bottom:16px}
-  .ilog-add-btn:active{background:rgba(58,74,99,.06)}
+  .ilog-add-btn:active{background:rgba(74,127,216,.06)}
   .ilog-card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px;
     box-shadow:0 1px 4px rgba(0,0,0,.06);position:relative}
   .ilog-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
@@ -240,15 +240,15 @@
   .ilog-filter-bar{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:12px;
     display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
   .ilog-filter-row{display:flex;align-items:center;gap:6px}
-  .ilog-filter-input{width:100%;padding:8px 12px;border:1.5px solid #e0dbd3;border-radius:10px;
-    font-family:inherit;font-size:13px;background:#fafaf8;color:var(--ink)}
-  .ilog-filter-date{flex:1;padding:8px 10px;border:1.5px solid #e0dbd3;border-radius:10px;
-    font-family:inherit;font-size:13px;background:#fafaf8;color:var(--ink);min-width:0}
+  .ilog-filter-input{width:100%;padding:8px 12px;border:1.5px solid #eadfce;border-radius:10px;
+    font-family:inherit;font-size:13px;background:#fffdf8;color:var(--ink)}
+  .ilog-filter-date{flex:1;padding:8px 10px;border:1.5px solid #eadfce;border-radius:10px;
+    font-family:inherit;font-size:13px;background:#fffdf8;color:var(--ink);min-width:0}
   .ilog-filter-clear{background:none;border:none;color:var(--red);font-size:13px;font-family:inherit;
     cursor:pointer;padding:0 4px;white-space:nowrap;flex-shrink:0}
   .ilog-count{font-size:12px;color:var(--sub);margin-bottom:8px;padding-left:2px}
   .ilog-pending{opacity:.7;border-left:3px solid var(--sub)}
-  .ilog-badge-pending{display:inline-block;font-size:10px;background:#e8e2d6;color:var(--sub);
+  .ilog-badge-pending{display:inline-block;font-size:10px;background:#e8f0fc;color:var(--sub);
     border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
   /* 取込記録モーダル */
   .ilog-modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;
@@ -256,7 +256,7 @@
   .ilog-modal-overlay.open{display:flex}
   .ilog-modal{background:var(--bg);border-radius:24px 24px 0 0;padding:24px 20px 40px;width:100%;max-width:440px;max-height:90vh;max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .ilog-modal h3{position:sticky;top:0;z-index:3;margin:-24px -20px 16px;padding:18px 20px 10px;background:var(--bg);border-radius:24px 24px 0 0;font-size:17px;color:var(--navy)}
-  .ilog-modal input,.ilog-modal textarea{width:100%;padding:10px 12px;border:1.5px solid #ddd;border-radius:10px;
+  .ilog-modal input,.ilog-modal textarea{width:100%;padding:10px 12px;border:1.5px solid #eadfce;border-radius:10px;
     font-family:inherit;font-size:14px;background:#fff;color:var(--ink);box-sizing:border-box}
   .ilog-modal textarea{height:72px;resize:none}
   .ilog-modal .fld{margin-bottom:12px}
@@ -265,17 +265,17 @@
   .ilog-modal-btns{display:flex;gap:10px;margin-top:4px}
   .ilog-modal-btns button{flex:1;padding:13px;border:none;border-radius:12px;font-family:inherit;
     font-size:15px;font-weight:700;cursor:pointer}
-  .ilog-btn-cancel{background:#e8e2d6;color:var(--ink)}
+  .ilog-btn-cancel{background:#e8f0fc;color:var(--ink)}
   .ilog-btn-save{background:var(--navy);color:#fff}
 
 
   .ilog-toggle-btn{width:100%;background:none;border:none;font-family:inherit;font-size:12px;
     color:var(--navy);cursor:pointer;padding:6px 0 2px;text-align:left;display:flex;align-items:center;gap:4px}
   .ilog-toggle-btn:active{opacity:.6}
-  .ilog-tx-list{margin-top:8px;border-top:1px solid #f0ede6;padding-top:8px;display:none}
+  .ilog-tx-list{margin-top:8px;border-top:1px solid #f3ecdf;padding-top:8px;display:none}
   .ilog-tx-list.open{display:block}
   .ilog-tx-row{display:flex;justify-content:space-between;align-items:baseline;
-    font-size:12px;padding:4px 0;border-bottom:1px solid #f7f5f0;gap:8px}
+    font-size:12px;padding:4px 0;border-bottom:1px solid #f7f1e6;gap:8px}
   .ilog-tx-row:last-child{border-bottom:none}
   .ilog-tx-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
   .ilog-tx-date{color:var(--sub);flex-shrink:0;font-size:11px}
@@ -283,6 +283,8 @@
   .ilog-tx-cat{font-size:11px;color:var(--sub);flex-shrink:0}
 
 </style>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="theme-money.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -486,7 +488,7 @@ let state = {
   options: { categories: [], accounts: [] },
   summary: null,
 };
-const CAT_COLORS = ["#c2563f","#cc8b3c","#4a6fa5","#6a5a8c","#3f7d5c","#b05a9c","#5a9c6a","#b8843f","#7a6a9c","#4a9c8c"];
+const CAT_COLORS = ["#ee7f6a","#f5c26b","#6f9fe6","#b9a3e3","#6fc3a0","#f29bc4","#9ed39a","#e8c48a","#a5b4f0","#7cd1c6"];
 let donutChart = null;
 
 const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
@@ -758,20 +760,20 @@ function buildSelects(){
 }
 // ---- カテゴリ カラー設定 ----
 const CAT_COLOR_MAP = {
-  "食費":"#e07b54","日用雑貨":"#e07b54","美容品":"#e07b54","美容施術":"#e07b54","衣服":"#e07b54",
-  "交際費":"#4a6fa5","エンタメ":"#4a6fa5","サブスク":"#4a6fa5",
-  "教育・教養":"#3f7d5c","交通":"#3f7d5c",
-  "医療・保険":"#6a5a8c","固定費":"#6a5a8c",
-  "税金":"#8c6a4a","特別費":"#8c6a4a","調節費用":"#8c6a4a",
-  "立て替え":"#7a8c8c","NMD":"#5a9c6a",
+  "食費":"#f4a07a","日用雑貨":"#f4a07a","美容品":"#f4a07a","美容施術":"#f4a07a","衣服":"#f4a07a",
+  "交際費":"#6f9fe6","エンタメ":"#6f9fe6","サブスク":"#6f9fe6",
+  "教育・教養":"#6fc3a0","交通":"#6fc3a0",
+  "医療・保険":"#b9a3e3","固定費":"#b9a3e3",
+  "税金":"#d8b08c","特別費":"#d8b08c","調節費用":"#d8b08c",
+  "立て替え":"#b4c4c4","NMD":"#9ed39a",
 };
 const CAT_GROUPS_DEF = [
-  { label:"日常生活",      cats:["食費","日用雑貨","美容品","美容施術","衣服"],  color:"#e07b54" },
-  { label:"交流・楽しみ",  cats:["交際費","エンタメ","サブスク"],               color:"#4a6fa5" },
-  { label:"自己投資・移動",cats:["教育・教養","交通"],                           color:"#3f7d5c" },
-  { label:"医療・保険・固定",cats:["医療・保険","固定費"],                       color:"#6a5a8c" },
-  { label:"税金・特別・その他",cats:["税金","特別費","調節費用"],                color:"#8c6a4a" },
-  { label:"立替・ノーマネー",cats:["立て替え","NMD"],                            color:"#5a9c6a" },
+  { label:"日常生活",      cats:["食費","日用雑貨","美容品","美容施術","衣服"],  color:"#f4a07a" },
+  { label:"交流・楽しみ",  cats:["交際費","エンタメ","サブスク"],               color:"#6f9fe6" },
+  { label:"自己投資・移動",cats:["教育・教養","交通"],                           color:"#6fc3a0" },
+  { label:"医療・保険・固定",cats:["医療・保険","固定費"],                       color:"#b9a3e3" },
+  { label:"税金・特別・その他",cats:["税金","特別費","調節費用"],                color:"#d8b08c" },
+  { label:"立替・ノーマネー",cats:["立て替え","NMD"],                            color:"#9ed39a" },
 ];
 function catColor(name){ return CAT_COLOR_MAP[name] || "#888"; }
 

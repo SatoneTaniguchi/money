@@ -105,3 +105,12 @@ curl -X POST "$BASE/add" \
   - 「家計簿」タブ＝`index2.html`、「日記」タブ＝`diary.html` をそのまま中に表示。
 - `diary.html`：LIFELOG リポジトリの `lifelog4.html` を写したもの（気分の画像 `1〜5.jpeg` も）。日記を直すときはこちらを直す。
 - データは今まで通り Notion。キーは Worker 側（家計簿 `dry-shadow-b5c5`、日記 `divine-voice-245a`）。
+
+---
+
+## デザインの統一（2026-12-18）
+くらしログ・家計簿・日記を「シンプルでかわいい」見た目に揃えました。
+- `theme.css`：3画面で共通の色・書体（Zen Maru Gothic）・角丸。**色を変えたいときは、まずこの `:root` だけ触る**
+- `theme-money.css`：家計簿（`index2.html`）だけの見た目
+- 配色：クリーム地 ＋ ロゴのクマの青（メイン）＋ パステルのピンク／ミント／バターの差し色
+- 日記の元ファイル（LIFELOG の `lifelog4.html`）は昔の紫のままなので、日記を直すときは `diary.html` 側を直す
