@@ -16,7 +16,7 @@ Muse・Claude など、どのAIエージェントでも、このファイルを�
   - `auth.js` … 合言葉の入力と送信（3画面が共通で読み込む）
 - データ：すべて Notion。
 - 橋渡し：Cloudflare Worker（`worker.js`、`dry-shadow-b5c5`）が Notion API を呼ぶ。家計簿・日記・取り込み窓口（`/inbox`）をこの1つで受ける。
-  - 日記のコードを統合する前の `diary-worker/` と旧 Worker（`divine-voice-245a`）は、切り替えが終わるまで残してある。
+  - 日記・つぶやきも `dry-shadow-b5c5` に統合済み（Secret：`NOTION_TWEET_KEY` / `NOTION_DIARY_KEY`）。旧い日記用 Worker（`divine-voice-245a`）は、もう使っていない（人が Cloudflare で削除してよいか決める）。
   - `inbox.html` … 確認待ち（取引候補を確認して確定する画面）。`kurashi.html` の「確認」タブに入っている
 - Worker は、Cloudflare に**手作業で反映**する（コードを直しただけでは動き出さない）。
 

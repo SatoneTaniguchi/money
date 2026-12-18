@@ -106,7 +106,7 @@ curl -X POST "$BASE/add" \
   - 下のタブ「1日」：その日のお金（家計簿）・つぶやき・日記を1画面で見る。日付は ‹ › と日付タップで移動。
   - 「家計簿」タブ＝`index2.html`、「日記」タブ＝`diary.html` をそのまま中に表示。
 - `diary.html`：日記の画面（気分の画像 `1〜5.jpeg` も）。日記を直すときはこのファイルを直す。
-- データは今まで通り Notion。キーは Worker 側（家計簿 `dry-shadow-b5c5`、日記 `divine-voice-245a`）。
+- データは今まで通り Notion。キーは Worker 側（家計簿・日記・取り込み窓口すべて `dry-shadow-b5c5`）。
 
 ---
 
@@ -121,7 +121,6 @@ curl -X POST "$BASE/add" \
 | `theme.css` / `theme-money.css` | 色・書体（変えるときはここ） |
 | `auth.js` | 合言葉の入力と送信 |
 | `worker.js` + `wrangler.toml` | 家計簿用 Worker（`dry-shadow-b5c5`） |
-| `diary-worker/` | 日記・つぶやき用 Worker（`divine-voice-245a`）。LIFELOG から移動 |
 
 ## 合言葉をかける（任意）
 Worker に合言葉を登録すると、URL を知っているだけの人はデータを読み書きできなくなります。

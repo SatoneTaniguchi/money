@@ -1049,8 +1049,9 @@ img { display: block; }
 
 // ─── State ────────────────────────────────────────────────────────────────────
 // 2026-12-10 Worker の URL はアプリに書いておく（端末ごとに入れなくてよい・端末間でずれない）。設定画面で別の URL を入れたときだけそちらを使う
-const DEFAULT_WORKER_URL = 'https://divine-voice-245a.fituni19taniguchi.workers.dev';
-let WORKER_URL    = localStorage.getItem('ll_worker_url') || DEFAULT_WORKER_URL;
+const DEFAULT_WORKER_URL = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';   // 家計簿と同じ Worker（日記・つぶやきも受ける）
+// 以前の日記用 Worker（divine-voice-245a）を保存している端末は、新しい Worker に切り替える
+let WORKER_URL    = (function () { const u = localStorage.getItem('ll_worker_url'); return (u && u.indexOf('divine-voice-245a') < 0) ? u : DEFAULT_WORKER_URL; })();
 let todayTweetsCache = [];   // { id, ts, date, text, imageUrl, notionId, status }
 let diariesCache     = [];
 let weeklyReviews    = JSON.parse(localStorage.getItem('ll_weekly') || '[]');
