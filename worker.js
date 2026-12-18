@@ -5,6 +5,7 @@
 //  ★追加：DB_BILLS（固定費・サブスクDBのID）/ GEMINI_API_KEY（スクショ解析）
 //  ★追加：DB_IMPORTLOG（取込記録DBのID）
 //  ★統合：日記・つぶやきもこの Worker で受ける。Secret：NOTION_TWEET_KEY / NOTION_DIARY_KEY
+//  ★取り込み窓口 /inbox：Secret INBOX_KEY（書き込み専用）。取引候補DBのID は DB_INBOX（未設定なら組み込みの値）
 // ============================================================
 
 const NOTION_VERSION = "2022-06-28";
@@ -44,7 +45,7 @@ for (const [p, subs] of Object.entries(SUBCATS)) for (const s of subs) SUB_PAREN
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-App-Key",
+  "Access-Control-Allow-Headers": "Content-Type, X-App-Key, X-Inbox-Key",
 };
 
 
@@ -1060,12 +1061,400 @@ function todayJST() {
     .split("T")[0];
 }
 
+
+// ============================================================
+//  取引候補の「受け取り窓口」  /inbox
+//  ・通知・メール・明細を「観測」として受け取り、実際の支払い1件につき1行にまとめる（重複防止）
+//  ・確実なものだけプログラムで決め、迷うものは AI待ち / 重複の疑い にして人かAIに回す
+//  ・主台帳（家計簿DB）に書くのは、人が「確定」したときだけ（/inbox/confirm）
+//  Secret：INBOX_KEY（ショートカット・Gmail取込が使う書き込み専用の鍵。未登録のあいだ窓口は閉じている）
+// ============================================================
+const INBOX_DB_DEFAULT = "43a61552809a813d8c60fb31d3013073";
+const IB = {
+  title: "お店・メモ", date: "日付", amount: "金額", cat: "カテゴリー", sub: "サブカテゴリー",
+  acct: "口座", from: "取得元", state: "状態", conf: "確信度", basis: "根拠", kind: "種別",
+  method: "支払い手段", keys: "観測キー", by: "判定元", link: "結びつけ先", tx: "確定した取引",
+};
+const PLACEHOLDER = "(確認中)";
+const OPEN_STATES = ["AI待ち", "未確認", "重複の疑い", "確定"];   // 結びつけ候補を探す対象（確定済みも含めて二重登録を防ぐ）
+
+const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド" };
+const BANKS = ["楽天銀行", "東京スター銀行", "福岡銀行", "西日本シティ銀行"];
+
+// 取り込み元の一覧。family が同じものだけ「同じ取引」として結びつけ得る
+const SOURCES = {};
+for (const [k, name] of Object.entries(CARDS)) {
+  for (const s of ["push", "mail", "wallet"]) SOURCES[`${k}_${s}`] = { family: k, method: name, stage: 0, from: s === "mail" ? "Gmail" : "通知" };
+  SOURCES[`${k}_stmt`] = { family: k, method: name, stage: 1, from: "カード明細" };
+}
+SOURCES.view_sokuho = { ...SOURCES.view_mail, from: "Gmail" };   // ビューカード速報メール
+SOURCES.view_kakuho = { family: "view", method: "ビューカード", stage: 1, from: "Gmail" };   // ビューカード確報メール
+SOURCES.rakutenpay_mail = { family: "rakuten", method: "楽天カード", stage: 0, from: "Gmail", pay: "楽天ペイ" };
+SOURCES.paypay_push = { family: null, method: "PayPay", stage: 0, from: "通知" };
+SOURCES.wallet_suica = { family: null, method: "Suica", stage: 0, from: "通知", ignore: true };   // Suicaは「チャージ」で数える方式。使った分は記録しない
+SOURCES.bank_in = { family: null, method: null, stage: 0, from: "銀行", bank: true };
+SOURCES.bank_out = { family: null, method: null, stage: 0, from: "銀行", bank: true };
+SOURCES.manual = { family: null, method: null, stage: 0, from: "手入力" };
+
+// 支出にしない（資金移動）と判定できる銀行出金の相手
+const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セゾン|メルカード|メルペイ|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
+const INVEST_RE = /楽天証券|ラクテンショウケン/;
+const SUICA_RE = /Suica|スイカ|JR東日本|ＪＲ東日本/i;
+
+function normStore(s) {
+  return (s || "").normalize("NFKC").toLowerCase().replace(/[\s・\-_()\[\]【】「」*＊.,、。]/g, "");
+}
+function scrub(s, n = 200) {
+  return String(s ?? "").replace(/\d{8,}/g, "…").slice(0, n);   // カード番号などの長い数字は残さない
+}
+function rt(s) { return { rich_text: s ? [{ text: { content: String(s).slice(0, 1900) } }] : [] }; }
+function sel(name) { return name ? { select: { name } } : { select: null }; }
+function dateJST(at) {
+  if (!at) return todayJST();
+  let s = String(at).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  s = s.replace(" ", "T").replace(/\//g, "-");
+  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(s)) s += "+09:00";   // タイムゾーンが無ければ日本時間とみなす
+  const d = new Date(s);
+  if (isNaN(d)) throw new Error("at（日時）を読み取れません: " + at);
+  return new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function dayDiff(a, b) {
+  return Math.abs((Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000);
+}
+async function shortHash(text) {
+  const b = await sha256(text);
+  return Array.from(b.slice(0, 8)).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function inboxDb(env) { return env.DB_INBOX || INBOX_DB_DEFAULT; }
+
+function readRow(p) {
+  const g = (n) => p.properties[n];
+  const text = (n) => (g(n)?.rich_text || []).map((x) => x.plain_text).join("");
+  const keys = [...text(IB.keys).matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]);
+  return {
+    id: p.id,
+    url: p.url,
+    created: p.created_time,
+    store: (g(IB.title)?.title || []).map((x) => x.plain_text).join(""),
+    date: g(IB.date)?.date?.start || "",
+    amount: g(IB.amount)?.number ?? null,
+    category: text(IB.cat),
+    subcategory: text(IB.sub),
+    account: text(IB.acct),
+    from: g(IB.from)?.select?.name || "",
+    state: g(IB.state)?.select?.name || "",
+    confidence: g(IB.conf)?.select?.name || "",
+    basis: text(IB.basis),
+    kind: g(IB.kind)?.select?.name || "",
+    method: g(IB.method)?.select?.name || "",
+    keys,
+    srcs: keys.map((k) => k.split(":")[0]),
+    by: g(IB.by)?.select?.name || "",
+    link: text(IB.link),
+    tx: g(IB.tx)?.url || "",
+  };
+}
+
+// ---------- 確実なものだけプログラムで決めるルール表（過去の確定済み家計簿から作る） ----------
+const ruleCache = { ts: 0, map: null };
+async function getRules(env) {
+  if (ruleCache.map && Date.now() - ruleCache.ts < 10 * 60 * 1000) return ruleCache.map;
+  const titleProp = await getTitleProp(env, env.DB_TX);
+  const dateProp = await findDateProp(env, env.DB_TX);
+  const cats = await getCategories(env);
+  const since = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10);
+  const txs = await queryAll(env, env.DB_TX, { property: dateProp, date: { on_or_after: since } });
+  const stat = {};
+  for (const t of txs) {
+    const title = (t.properties[titleProp]?.title || []).map((x) => x.plain_text).join("");
+    const catId = t.properties[P.category]?.relation?.[0]?.id;
+    const cat = catId && cats.byId[catId]?.name;
+    if (!title || !cat || title === cat) continue;
+    const key = normStore(title);
+    if (!key) continue;
+    const sub = t.properties[P.subcat]?.select?.name || "";
+    const e = (stat[key] ||= { n: 0, cats: {}, subs: {} });
+    e.n++; e.cats[cat] = (e.cats[cat] || 0) + 1; e.subs[sub] = (e.subs[sub] || 0) + 1;
+  }
+  const map = {};
+  for (const [k, e] of Object.entries(stat)) {
+    const cs = Object.keys(e.cats);
+    if (e.n < 3 || cs.length !== 1) continue;          // 3回以上、かつ常に同じカテゴリのときだけ「確実」
+    const ss = Object.keys(e.subs);
+    map[k] = { cat: cs[0], sub: ss.length === 1 ? ss[0] : "", n: e.n };
+  }
+  ruleCache.map = map; ruleCache.ts = Date.now();
+  return map;
+}
+
+// 観測の仕分け：種別と、確実に決められる分の扱い
+function classifyObs(src, o) {
+  const text = `${o.store || ""} ${o.raw || ""}`;
+  const meta = SOURCES[src];
+  if (src === "paypay_push") {
+    if (/チャージ|入金|残高/.test(text) && !/お支払い|支払い/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayへのチャージ（支出にしない）" };
+    return { kind: "支出" };
+  }
+  if (src === "bank_out") {
+    if (TRANSFER_RE.test(text)) return { kind: "資金移動", sure: true, why: "カード代金・チャージ等の引き落とし（支出にしない）" };
+    return { kind: "要判定" };
+  }
+  if (src === "bank_in") return { kind: "収入" };
+  if (src === "manual") return { kind: "要判定" };
+  if (meta?.family) {
+    if (INVEST_RE.test(text)) return { kind: "投資" };
+    return { kind: "支出" };
+  }
+  return { kind: "要判定" };
+}
+
+// ---------- 受け取り（ショートカット・Gmail取込・明細取込が呼ぶ） ----------
+async function inboxPush(request, env) {
+  if (!env.INBOX_KEY) return json({ ok: false, error: "窓口はまだ閉じています（Secret INBOX_KEY が未登録）" }, 503);
+  const a = await sha256(request.headers.get("X-Inbox-Key") || ""), b = await sha256(String(env.INBOX_KEY));
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  if (diff !== 0) return json({ ok: false, error: "unauthorized" }, 401);
+
+  const body = await request.json();
+  const src = String(body.source || "");
+  const meta = SOURCES[src];
+  if (!meta) return json({ ok: false, error: "source が不明です", sources: Object.keys(SOURCES) }, 400);
+  const amount = Math.round(Number(String(body.amount ?? "").replace(/[,，円¥￥\s]/g, "")));
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) return json({ ok: false, error: "amount が正しくありません" }, 400);
+  if (meta.ignore) return json({ ok: true, action: "ignored", reason: "Suicaの使用分は記録しない方式（チャージで数える）" });
+  let method = meta.method;
+  if (meta.bank) {
+    method = String(body.method || "");
+    if (!BANKS.includes(method)) return json({ ok: false, error: "method に銀行名が必要です", banks: BANKS }, 400);
+  }
+  const date = dateJST(body.at);
+  const store = scrub(body.store, 100).trim();
+  const raw = scrub(body.raw, 200);
+  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null };
+
+  // ① 同じ観測を2回取り込まない
+  const minute = String(body.at || date).slice(0, 16);
+  const obsKey = `${src}:${o.id || (await shortHash(`${src}|${minute}|${amount}|${normStore(store)}`))}`;
+  const dbId = inboxDb(env);
+  const dup = await notion(env, `databases/${dbId}/query`, "POST", {
+    page_size: 1, filter: { property: IB.keys, rich_text: { contains: `[${obsKey}]` } },
+  });
+  if (dup.results.length) return json({ ok: true, action: "duplicate_ignored", id: dup.results[0].id });
+
+  // ② 同じ取引の別の観測が既にあれば結びつける（確実に1件に決まるときだけ）
+  let cands = [];
+  if (meta.family) cands = await findCandidates(env, o, meta);
+  if (cands.length === 1) {
+    const r = await mergeObservation(env, cands[0], o, obsKey, meta);
+    return json({ ok: true, action: "merged", id: r.id, state: r.state });
+  }
+
+  // ③ 新しい行を作る
+  const cls = classifyObs(src, o);
+  const hasStore = !!store;
+  let state = "AI待ち", by = null, conf = null, category = "", sub = "", basis = raw ? `${meta.from}: ${raw}` : meta.from;
+  if (meta.pay) basis = `楽天ペイ: ${basis}`;
+  if (cls.kind === "資金移動" && cls.sure) { state = "対象外"; basis = cls.why + (raw ? ` / ${raw}` : ""); }
+  else if (cands.length > 1) { state = "重複の疑い"; basis += ` / 同じ金額の候補が${cands.length}件あり、自動で結びつけていません`; }
+  else if (cls.kind === "支出" && hasStore) {
+    const rule = (await getRules(env))[normStore(store)];
+    if (rule) { category = rule.cat; sub = rule.sub; by = "ルール"; conf = "高"; state = "未確認"; basis += ` / 過去${rule.n}回、同じカテゴリで確定`; }
+  }
+  const props = {
+    [IB.title]: { title: [{ text: { content: store || PLACEHOLDER } }] },
+    [IB.date]: { date: { start: date } },
+    [IB.amount]: { number: amount },
+    [IB.from]: sel(meta.from),
+    [IB.state]: sel(state),
+    [IB.kind]: sel(cls.kind),
+    [IB.method]: sel(method),
+    [IB.acct]: rt(method),
+    [IB.keys]: rt(`[${obsKey}]`),
+    [IB.basis]: rt(basis),
+    [IB.cat]: rt(category),
+    [IB.sub]: rt(sub),
+    [IB.by]: sel(by),
+    [IB.conf]: sel(conf),
+    [IB.link]: rt(cands.length > 1 ? cands.map((c) => c.id).join(",") : ""),
+  };
+  const created = await notion(env, "pages", "POST", { parent: { database_id: dbId }, properties: props });
+
+  // ④ 同時に届いた場合の取りこぼし対策：作った直後にもう一度探し、後から作られた側を先に作られた側へ寄せる
+  if (meta.family && cands.length === 0) {
+    const me = readRow(created);
+    const again = (await findCandidates(env, o, meta, created.id)).filter(
+      (c) => c.created < me.created || (c.created === me.created && c.id < me.id));
+    if (again.length === 1) {
+      const r = await mergeRowInto(env, me, again[0], "同時に届いた同じ取引を結びつけ");
+      return json({ ok: true, action: "merged", id: r.id, state: r.state });
+    }
+    if (again.length > 1) {
+      await notion(env, `pages/${created.id}`, "PATCH", { properties: {
+        [IB.state]: sel("重複の疑い"), [IB.link]: rt(again.map((c) => c.id).join(",")) } });
+      return json({ ok: true, action: "flagged", id: created.id, state: "重複の疑い" });
+    }
+  }
+  return json({ ok: true, action: cands.length > 1 ? "flagged" : "created", id: created.id, state });
+}
+
+// 同じ取引かもしれない既存の行を探す（family・支払い手段・金額が同じ、日付が近い、同じ取り込み元をまだ持っていない）
+async function findCandidates(env, o, meta, excludeId) {
+  const lo = new Date(Date.parse(o.date + "T00:00:00Z") - 5 * 86400000).toISOString().slice(0, 10);
+  const hi = new Date(Date.parse(o.date + "T00:00:00Z") + 5 * 86400000).toISOString().slice(0, 10);
+  const res = await notion(env, `databases/${inboxDb(env)}/query`, "POST", {
+    page_size: 50,
+    filter: { and: [
+      { property: IB.amount, number: { equals: o.amount } },
+      { property: IB.method, select: { equals: meta.method } },
+      { property: IB.date, date: { on_or_after: lo } },
+      { property: IB.date, date: { on_or_before: hi } },
+      { or: OPEN_STATES.map((s) => ({ property: IB.state, select: { equals: s } })) },
+    ] },
+  });
+  const rows = res.results.filter((p) => p.id !== excludeId).map(readRow);
+  return rows.filter((r) => {
+    if (r.srcs.includes(o.src)) return false;                                    // 同じ取り込み元からは1件だけ
+    if (!r.srcs.length || !r.srcs.every((s) => SOURCES[s]?.family === meta.family)) return false;
+    const hasStmt = meta.stage === 1 || r.srcs.some((s) => SOURCES[s]?.stage === 1);
+    return dayDiff(r.date, o.date) <= (hasStmt ? 5 : 1);                         // 明細は数日ずれる／速報どうしは1日以内
+  });
+}
+
+// 観測を既存の行に追記する（金額・日付は上書きしない）
+async function mergeObservation(env, row, o, obsKey, meta) {
+  const props = { [IB.keys]: rt(`${row.keys.map((k) => `[${k}]`).join("")}[${obsKey}]`) };
+  let state = row.state;
+  const note = `${meta.from}${meta.pay ? "(楽天ペイ)" : ""}: ${o.raw || "追記"}`;
+  props[IB.basis] = rt(`${row.basis} | ${note}`);
+  const gotStore = o.store && (!row.store || row.store === PLACEHOLDER);
+  if (gotStore) {
+    props[IB.title] = { title: [{ text: { content: o.store } }] };
+    if (row.state !== "確定" && row.by !== "人") {
+      // 店名が分かったので、カテゴリは付け直す。確実なルールがあればそれ、なければAI待ち
+      const rule = row.kind === "支出" ? (await getRules(env))[normStore(o.store)] : null;
+      if (rule) Object.assign(props, { [IB.cat]: rt(rule.cat), [IB.sub]: rt(rule.sub), [IB.by]: sel("ルール"), [IB.conf]: sel("高"), [IB.state]: sel("未確認") });
+      else Object.assign(props, { [IB.cat]: rt(""), [IB.sub]: rt(""), [IB.by]: sel(null), [IB.conf]: sel(null), [IB.state]: sel("AI待ち") });
+      state = rule ? "未確認" : "AI待ち";
+    }
+    if (INVEST_RE.test(o.store) && row.kind === "支出") props[IB.kind] = sel("投資");
+  }
+  if (row.state === "確定") props[IB.basis] = rt(`${row.basis} | 確定後に届いた: ${note}${o.store ? "（店名: " + o.store + "）" : ""}`);
+  await notion(env, `pages/${row.id}`, "PATCH", { properties: props });
+  return { id: row.id, state };
+}
+
+// 行を別の行へ統合する（消さずに「統合済み」にして残す）
+async function mergeRowInto(env, me, target, why) {
+  const keys = [...new Set([...target.keys, ...me.keys])];
+  const props = { [IB.keys]: rt(keys.map((k) => `[${k}]`).join("")), [IB.basis]: rt(`${target.basis} | ${why}`) };
+  if (me.store && me.store !== PLACEHOLDER && (!target.store || target.store === PLACEHOLDER)) {
+    props[IB.title] = { title: [{ text: { content: me.store } }] };
+    if (target.state !== "確定" && target.by !== "人") {
+      Object.assign(props, { [IB.cat]: rt(""), [IB.sub]: rt(""), [IB.by]: sel(null), [IB.conf]: sel(null), [IB.state]: sel("AI待ち") });
+    }
+  }
+  await notion(env, `pages/${target.id}`, "PATCH", { properties: props });
+  await notion(env, `pages/${me.id}`, "PATCH", { properties: { [IB.state]: sel("統合済み"), [IB.link]: rt(target.id) } });
+  return { id: target.id, state: target.state };
+}
+
+// ---------- アプリ用（家計簿の合言葉と同じ認証） ----------
+async function inboxApp(request, env, url) {
+  const dbId = inboxDb(env);
+  const path = url.pathname;
+  const post = request.method === "POST";
+  if (path === "/inbox/pending" && request.method === "GET") {
+    const res = await queryAll(env, dbId, { or: ["AI待ち", "未確認", "重複の疑い"].map((s) => ({ property: IB.state, select: { equals: s } })) });
+    const items = res.map(readRow).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const byId = Object.fromEntries(items.map((r) => [r.id, r]));
+    for (const r of items) {
+      r.candidates = r.state === "重複の疑い" && r.link
+        ? r.link.split(",").map((id) => byId[id] || { id, store: "(別の状態の行)", date: "", amount: r.amount }).map((c) => ({ id: c.id, store: c.store, date: c.date, state: c.state || "", basis: c.basis || "" }))
+        : [];
+    }
+    return json({ ok: true, items });
+  }
+  if (!post) return json({ ok: false, error: "not found" }, 404);
+  const input = await request.json();
+  if (!input.id) return json({ ok: false, error: "id が必要です" }, 400);
+
+  if (path === "/inbox/reject") {
+    await notion(env, `pages/${input.id}`, "PATCH", { properties: { [IB.state]: sel("却下") } });
+    return json({ ok: true });
+  }
+  if (path === "/inbox/resolve") {
+    const me = readRow(await notion(env, `pages/${input.id}`));
+    if (input.action === "merge" && input.target) {
+      const target = readRow(await notion(env, `pages/${input.target}`));
+      if (target.amount !== me.amount) return json({ ok: false, error: "金額が違う行には統合できません" }, 400);
+      const r = await mergeRowInto(env, me, target, "人の判断で同じ取引として統合");
+      return json({ ok: true, target: r.id });
+    }
+    if (input.action === "separate") {
+      const hasCat = !!me.category;
+      await notion(env, `pages/${me.id}`, "PATCH", { properties: { [IB.state]: sel(hasCat ? "未確認" : "AI待ち"), [IB.link]: rt("") } });
+      return json({ ok: true });
+    }
+    return json({ ok: false, error: "action は merge か separate" }, 400);
+  }
+  if (path === "/inbox/confirm") return json(await confirmCandidate(env, input));
+  if (path === "/inbox/confirm-rules") {   // ルール一致・確信度「高」の支出を、まとめて確定
+    const rows = (await queryAll(env, dbId, { and: [
+      { property: IB.state, select: { equals: "未確認" } },
+      { property: IB.by, select: { equals: "ルール" } },
+      { property: IB.kind, select: { equals: "支出" } },
+    ] })).map(readRow).slice(0, 20);
+    const done = [], failed = [];
+    for (const r of rows) {
+      try { await confirmCandidate(env, { id: r.id }); done.push(r.id); } catch (e) { failed.push({ id: r.id, error: String(e.message || e) }); }
+    }
+    return json({ ok: true, done: done.length, failed });
+  }
+  return json({ ok: false, error: "not found" }, 404);
+}
+
+// 人が確定したときだけ、主台帳（家計簿DB）に1件登録する。二重登録しないよう、先に行を「確定」にしてから登録する
+async function confirmCandidate(env, input) {
+  const row = readRow(await notion(env, `pages/${input.id}`));
+  if (row.state === "確定") return { ok: true, already: true, tx: row.tx };
+  if (!["未確認", "AI待ち", "重複の疑い"].includes(row.state)) throw new Error(`この行は確定できません（状態: ${row.state}）`);
+  if (row.kind === "資金移動") throw new Error("資金移動は支出に入れません");
+  const f = {
+    date: input.date || row.date,
+    amount: input.amount ?? row.amount,
+    category: input.category || row.category,
+    subcategory: input.subcategory ?? row.subcategory,
+    memo: input.memo || (row.store !== PLACEHOLDER ? row.store : ""),
+    account: input.account || row.account,
+  };
+  if (!f.date || !f.amount || !f.category) throw new Error("日付・金額・カテゴリーが必要です");
+  const lock = { [IB.state]: sel("確定"), [IB.tx]: { url: null } };
+  await notion(env, `pages/${row.id}`, "PATCH", { properties: lock });
+  try {
+    const r = await addTransaction(env, f);
+    const txUrl = `https://www.notion.so/${String(r.id).replace(/-/g, "")}`;
+    await notion(env, `pages/${row.id}`, "PATCH", { properties: {
+      [IB.tx]: { url: txUrl }, [IB.cat]: rt(f.category), [IB.sub]: rt(f.subcategory || ""),
+      [IB.by]: sel(input.category && input.category !== row.category ? "人" : (row.by || "人")),
+    } });
+    return { ok: true, tx: txUrl };
+  } catch (e) {
+    await notion(env, `pages/${row.id}`, "PATCH", { properties: { [IB.state]: sel(row.state) } });   // 失敗したら元の状態に戻す
+    throw e;
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     try {
+      // 取り込み窓口は、書き込み専用の鍵（INBOX_KEY）で守る。家計簿の合言葉とは別
+      if (url.pathname === "/inbox" && request.method === "POST") return await inboxPush(request, env);
       if (!(await authOk(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+      if (url.pathname.startsWith("/inbox/")) return await inboxApp(request, env, url);
       if (DIARY_ROUTE.test(url.pathname)) return await diaryFetch(request, env, url);
       if (url.pathname === "/options" && request.method === "GET") {
         return json(await getOptions(env));

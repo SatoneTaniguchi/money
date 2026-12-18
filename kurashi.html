@@ -7,7 +7,7 @@
 <!--
   くらしログ（家計簿＋日記）2026-12-10
   ・家計簿（index2.html）と日記（diary.html）を1つのアプリにまとめた入れ物。元ファイルはこのリポジトリだけ。
-  ・下のタブ：「1日」＝その日の日記・つぶやき・お金を1画面で見る／「家計簿」「日記」＝それぞれのアプリをそのまま中に表示。
+  ・下のタブ：「確認」＝通知・メール・明細から集めた取引候補を確認して確定する／「1日」＝その日の日記・つぶやき・お金を1画面で見る／「家計簿」「日記」＝それぞれのアプリをそのまま中に表示。
   ・データの置き場所は今まで通り Notion（家計簿は Worker dry-shadow-b5c5、日記は divine-voice-245a 経由）。キーはどちらも Worker 側。
 -->
 <link rel="manifest" href="kurashi.webmanifest">
@@ -134,6 +134,7 @@
 
 <!-- 家計簿・日記（それぞれのアプリをそのまま中に表示。初めて開いたときに読み込む） -->
 <section class="pane" id="pMoney"><iframe data-src="index2.html" title="家計簿"></iframe></section>
+<section class="pane" id="pInbox"><iframe data-src="inbox.html" title="確認待ち"></iframe></section>
 <section class="pane" id="pDiary"><iframe data-src="diary.html" title="日記"></iframe></section>
 
 <nav>
@@ -141,6 +142,8 @@
     <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/></svg>1日</button>
   <button id="nMoney" onclick="go('money')">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 7.5 12 12l3.5-4.5M12 12v5M9 13h6M9 15.5h6"/></svg>家計簿</button>
+  <button id="nInbox" onclick="go('inbox')" style="position:relative">
+    <svg viewBox="0 0 24 24"><path d="M4 13.5 6.5 5h11L20 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13.5h4.5l1 2.5h5l1-2.5H20"/></svg>確認<i id="nInboxN" style="display:none;position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:9px;background:var(--coral);color:#fff;font-size:10px;font-style:normal;line-height:16px;padding:0 4px;text-align:center"></i></button>
   <button id="nDiary" onclick="go('diary')">
     <svg viewBox="0 0 24 24"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z"/><path d="M6 3.5v17M9.5 8h6M9.5 11.5h6"/></svg>日記</button>
 </nav>
@@ -151,8 +154,8 @@
 const MONEY_API = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';
 const DIARY_API = 'https://divine-voice-245a.fituni19taniguchi.workers.dev';
 const WEEK = ['日','月','火','水','木','金','土'];
-const PANES = { day:'pDay', money:'pMoney', diary:'pDiary' };
-const NAVS  = { day:'nDay', money:'nMoney', diary:'nDiary' };
+const PANES = { day:'pDay', money:'pMoney', inbox:'pInbox', diary:'pDiary' };
+const NAVS  = { day:'nDay', money:'nMoney', inbox:'nInbox', diary:'nDiary' };
 
 const pad = n => String(n).padStart(2,'0');
 function todayStr(){ const d = new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
@@ -161,6 +164,11 @@ function yen(n){ return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'
 // 家計簿の「会計月」：26日以降は翌月（Worker の fiscalMonthOf と同じ）
 function fiscalMonthOf(ds){ let [y,m,d] = ds.split('-').map(Number); if (d >= 26){ m++; if (m > 12){ m = 1; y++; } } return y+'-'+pad(m); }
 function kindOf(k){ k = String(k || '').replace(/\s/g,''); return k.includes('固定費') ? 'fixed' : k.includes('収入') ? 'income' : k.includes('支出') ? 'variable' : 'ignore'; }
+
+// 確認待ちの件数をタブに表示（確認画面が postMessage で知らせる／起動時に一度だけ取得）
+function setInboxCount(n){ const el = document.getElementById('nInboxN'); el.textContent = n > 99 ? '99+' : n; el.style.display = n > 0 ? '' : 'none'; }
+window.addEventListener('message', e => { if (e.data && e.data.type === 'inbox-count') setInboxCount(e.data.n); });
+fetch(MONEY_API + '/inbox/pending').then(r => r.json()).then(j => { if (j && j.items) setInboxCount(j.items.length); }).catch(() => {});
 
 // ---------- タブ ----------
 let cur = 'day';
@@ -303,6 +311,7 @@ window._lastToday = todayStr();
 loadDay(false);
 if (location.hash === '#diary') go('diary');
 if (location.hash === '#money') go('money');
+if (location.hash === '#inbox') go('inbox');
 </script>
 </body>
 </html>
