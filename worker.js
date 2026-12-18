@@ -1224,11 +1224,14 @@ async function inboxPush(request, env) {
   const src = String(body.source || "");
   const meta = SOURCES[src];
   if (!meta) return json({ ok: false, error: "source が不明です", sources: Object.keys(SOURCES) }, 400);
-  // 通知の全文（text）だけが送られてきた場合は、ここで金額・店名・決済番号を取り出す（PayPay等の通知用）
+  // 通知の全文（text）だけが送られてきた場合は、ここで金額・店名・決済番号を取り出す（PayPay等の通知用）。
+  // お得情報などの通知を取引と誤読しないよう、「決済／チャージが完了」と「金額：○○円」の両方がある通知だけを読む。それ以外は無視する。
   if (body.text && (body.amount == null || body.amount === "")) {
     const t = String(body.text).replace(/\u3000/g, " ");
-    const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円?/) || t.match(/([\d,，]+)\s*円/) || t.match(/[¥￥]\s*([\d,，]+)/);
-    if (m1) body.amount = m1[1];
+    const done = /決済が完了|支払いが完了|お支払いが完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
+    if (!done || !m1) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
+    body.amount = m1[1];
     const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
     if (m2 && !body.store) body.store = m2[1].trim();
     const m3 = t.match(/(?:決済番号|取引番号|お取引番号)\s*[:：]\s*([0-9A-Za-z-]{6,})/);
