@@ -23,22 +23,52 @@ const P = {
 };
 // サブカテゴリ（親 → サブ）。アプリ表示とAI判定の両方で使う
 const SUBCATS = {
-  "食費":      ["スーパー","外食","カフェ"],
-  "交際費":    ["友人との食事","プレゼント","交際イベント"],
-  "日用雑貨":  ["消耗品","生活雑貨","日用ケア用品"],
-  "美容品":    ["メイク","スキンケア・ヘアケア","美容ツール"],
-  "美容施術":  ["クリニック","美容院・サロン"],
-  "衣服":      ["服","靴・バッグ","ファッション小物"],
-  "エンタメ":  ["ゲーム・趣味","チケット・映画","エンタメ本"],
-  "サブスク":  ["エンタメサブスク","ツール・アプリサブスク"],
-  "教育・教養": ["教養本・書籍","勉強・レッスン"],
-  "交通":      ["電車・バス","タクシー","クルマ"],
-  "医療・保険": ["病院・歯医者","医療の薬","保険"],
-  "固定費":    ["家賃","電気代","ガス代","水道費","通信費"],
-  "税金":      ["税金"],
-  "特別費":    ["旅行・帰省","家電・家具"],
-  "立て替え":  ["会社への立替","友人への立替"],
+  "食費":        ["スーパー","コンビニ","外食","カフェ","テイクアウト","お菓子・飲み物"],
+  "日用雑貨":    ["消耗品","生活雑貨","日用ケア用品","100円ショップ"],
+  "交通":        ["電車・バス","タクシー","新幹線・飛行機","クルマ"],
+  "医療・保険":  ["病院・歯医者","薬・ドラッグストア"],
+  "美容":        ["クリニック","美容院・サロン","スキンケア","ヘアケア・ボディケア","コスメ","サプリ"],
+  "衣服":        ["服","靴・バッグ","下着・靴下","アクセサリー"],
+  "交際・エンタメ": ["食事・飲み会","遊び・レジャー","チケット・映画","趣味・ゲーム","本・マンガ","プレゼント"],
+  "自己投資":    ["勉強・講座","資格・本"],
+  "固定費":      ["家賃","電気代","ガス代","水道費","通信費","保険料","手数料・年会費"],
+  "サブスク":    ["動画・音楽","ツール・アプリ"],
+  "税金":        ["所得税","住民税","健康保険","厚生年金","雇用保険","介護保険","その他控除"],
+  "特別費":      ["旅行・帰省","家電・家具","冠婚葬祭","引っ越し・手続き"],
+  "立て替え":    ["会社への立替","友人への立替","返してもらった分"],
+  "投資":        ["積立(カード払い)","積立(NISA)","積立(iDeCo)","買付","売却・戻り","配当"],
+  "貯金":        ["貯金","お金移動"],
+  "給料":        ["給料","賞与","こづかい・その他"],
 };
+// 2026-12 のカテゴリ整理で名前が変わった／まとまったもの。古い名前で来ても新しい名前に直して受け付ける（人・AI・過去の学習のどれでも）
+const CAT_ALIAS = {
+  "美容施術": { cat: "美容", subs: {} },
+  "美容品": { cat: "美容", subs: { "メイク": "コスメ", "スキンケア・ヘアケア": "スキンケア", "美容ツール": "コスメ" }, def: "スキンケア" },
+  "交際費": { cat: "交際・エンタメ", subs: { "友人との食事": "食事・飲み会", "プレゼント": "プレゼント", "交際イベント": "遊び・レジャー" } },
+  "エンタメ": { cat: "交際・エンタメ", subs: { "ゲーム・趣味": "趣味・ゲーム", "チケット・映画": "チケット・映画", "エンタメ本": "本・マンガ" } },
+  "教育・教養": { cat: "自己投資", subs: { "教養本・書籍": "資格・本", "勉強・レッスン": "勉強・講座" } },
+  "こづかい": { cat: "給料", subs: {}, def: "こづかい・その他" },
+};
+const SUB_ALIAS = {   // 親は同じで、サブの名前だけ変わったもの／親ごと移ったもの
+  "サブスク": { "エンタメサブスク": "動画・音楽", "ツール・アプリサブスク": "ツール・アプリ" },
+  "医療・保険": { "医療の薬": "薬・ドラッグストア", "保険": ["固定費", "保険料"] },
+  "衣服": { "ファッション小物": "アクセサリー" },
+  "税金": { "税金": "その他控除" },
+};
+function normCat(cat, sub) {
+  let c = cat || "", s = sub || "";
+  const a = CAT_ALIAS[c];
+  if (a) {
+    if (a.subs[s]) s = a.subs[s];
+    else if (!(SUBCATS[a.cat] || []).includes(s)) s = a.def || "";
+    c = a.cat;
+  }
+  const b = (SUB_ALIAS[c] || {})[s];
+  if (Array.isArray(b)) { c = b[0]; s = b[1]; } else if (b) s = b;
+  return { category: c, subcategory: s };
+}
+// 使われなくなった旧カテゴリ（過去の取引には残る）。選択肢には出さない
+const HIDDEN_CATS = new Set(["美容品", "エンタメ", "調節費用", "NMD", "こづかい"]);
 const SUB_PARENT = {};
 for (const [p, subs] of Object.entries(SUBCATS)) for (const s of subs) SUB_PARENT[s] = p;
 
@@ -268,6 +298,7 @@ function amountProvided(v) {
 }
 
 async function addTransaction(env, input) {
+  if (input.category) input = { ...input, ...normCat(input.category, input.subcategory) };
   if (!input.date || !amountProvided(input.amount) || !input.category) {
     throw new Error("date / amount / category は必須です");
   }
@@ -388,6 +419,7 @@ async function deleteTransaction(env, id) {
 
 async function updateTransaction(env, input) {
   if (!input.id) throw new Error("id が必要です");
+  if (input.category) input = { ...input, ...normCat(input.category, input.subcategory) };
   const cats = await getCategories(env);
   const cat = cats.byName[input.category];
   if (!cat) throw new Error(`カテゴリが見つかりません: ${input.category}`);
@@ -427,7 +459,7 @@ async function getOptions(env) {
   const accs = await getAccounts(env);
   return {
     ok: true,
-    categories: Object.values(cats.byName).map((c) => ({ name: c.name, kind: c.kind })),
+    categories: Object.values(cats.byName).filter((c) => !HIDDEN_CATS.has(c.name)).map((c) => ({ name: c.name, kind: c.kind })),
     accounts: Object.values(accs.byName).map((a) => ({ name: a.name, type: a.type, day: a.day || 0 })),
     subcats: SUBCATS,
   };
@@ -721,19 +753,19 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
 
 【判定優先ルール】
 0. 【最優先】平日（月〜金）の鉄道運賃で、矢口渡⇔蒲田、蒲田⇔川崎（往復・どちらの方面でも。蒲田は東急/JR/京急を含む）に該当する乗車は、すべてカテゴリ「立て替え」・サブカテゴリ「会社への立替」とする（通勤の会社立替のため）。それ以外の鉄道運賃は「交通/電車・バス」。このルールは下記の交通ルール(6)より優先する。※オートチャージ等の入金は上記Cのとおり完全に除外する。
-1. QOO10の購入/決済は原則「美容品/スキンケア・ヘアケア」。ZOZOTOWNは原則「衣服/服」。
+1. QOO10の購入/決済は原則「美容/スキンケア」。ZOZOTOWNは原則「衣服/服」。
 2. 商品名が分かる(レシート/EC)なら品名で厳密に。店名と金額だけ(銀行/電子Pay)なら店名で推測する。
-3. スーパー(ライフ/サミット/イオン等)・ディスカウントは「食費/スーパー」。コンビニ(セブン/ファミマ/ローソン)は原則「食費/外食」。ただし詳細レシートで日用品のみなら「日用雑貨/消耗品」。
-4. カフェ(スタバ/ドトール等)や飲食店で単独額(目安3,000円以下)は「食費/外食」か「食費/カフェ」。明らかに居酒屋や高額で複数人分(目安5,000円超)のみ「交際費/友人との食事」。
-5. ドラッグストア(マツキヨ/ウエルシア/スギ薬局等)は原則「日用雑貨/消耗品」。詳細に化粧水・美容液・ファンデ等の美容用途があればその行のみ「美容品/スキンケア・ヘアケア」か「美容品/メイク」に分割。調剤薬局や処方箋は「医療・保険/医療の薬」。
+3. スーパー(ライフ/サミット/イオン等)・ディスカウントは「食費/スーパー」。コンビニ(セブン/ファミマ/ローソン)は原則「食費/コンビニ」。ただし詳細レシートで日用品のみなら「日用雑貨/消耗品」。
+4. カフェ(スタバ/ドトール等)や飲食店で単独額(目安3,000円以下)は「食費/外食」か「食費/カフェ」。明らかに居酒屋や高額で複数人分(目安5,000円超)のみ「交際・エンタメ/食事・飲み会」。
+5. ドラッグストア(マツキヨ/ウエルシア/スギ薬局等)は原則「日用雑貨/消耗品」。詳細に化粧水・美容液・ファンデ等の美容用途があればその行のみ「美容/スキンケア」か「美容/コスメ」に分割。調剤薬局や処方箋は「医療・保険/医療の薬」。
 6. モバイルSuica/PASMOチャージや鉄道会社名義は「交通/電車・バス」。GO/タクシーは「交通/タクシー」。
-7. Apple/Amazon Prime/Netflix等の定期決済は「サブスク/エンタメサブスク」か「サブスク/ツール・アプリサブスク」。電気・ガス・水道・通信・家賃の引き落としは「固定費」の各サブ。
+7. Apple/Amazon Prime/Netflix等の定期決済は「サブスク/動画・音楽」か「サブスク/ツール・アプリ」。電気・ガス・水道・通信・家賃の引き落としは「固定費」の各サブ。
 8. 店名も品名も特定不能(例: AMAZON.CO.JP 等)は一旦「日用雑貨/生活雑貨」とする。
 9. 楽天カードの明細で利用先が「楽天SP」「楽天ＳＰ」「RakutenSP」等の場合は、楽天ペイ経由の支払い。name は「楽天ペイ」とする（他に具体的な店舗名が読み取れればその後ろに併記。例：楽天ペイ ○○）。カテゴリは店名・品名から判断できなければ空のままにする（後でユーザーが選ぶ）。
 
 【仕訳・分類ルール】
 1. 店名や品名から用途が推測できる場合は、漏れなくその情報を考慮して分類してください。
-2. 「〇〇への送金」「〇〇さんへ」「送金」といった送金系のデータは、一律「交際費」カテゴリ・サブカテゴリ「友人との食事」として処理してください。${extraHint}
+2. 「〇〇への送金」「〇〇さんへ」「送金」といった送金系のデータは、一律「交際・エンタメ」カテゴリ・サブカテゴリ「食事・飲み会」として処理してください。${extraHint}
 
 ルール:
 - amount は正の整数(円)。¥・カンマ・マイナスは外す。
@@ -785,8 +817,7 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
   rows = rows.map(r => {
     const date = String(r.date || "").slice(0, 10);
     const amount = Math.abs(Math.round(Number(r.amount) || 0));
-    let sub = r.subcategory || "";
-    let catName = r.category || "";
+    let { category: catName, subcategory: sub } = normCat(r.category || "", r.subcategory || "");
     if (sub && SUB_PARENT[sub]) catName = SUB_PARENT[sub];
     const c = cats.byName[catName];
     if (!c) { catName = ""; sub = ""; }
@@ -1195,9 +1226,10 @@ async function getRules(env) {
     if (!title || !cat || title === cat) continue;
     const key = normStore(title);
     if (!key) continue;
-    const sub = t.properties[P.subcat]?.select?.name || "";
+    const nc = normCat(cat, t.properties[P.subcat]?.select?.name || "");
+    const sub = nc.subcategory;
     const e = (stat[key] ||= { n: 0, cats: {}, subs: {} });
-    e.n++; e.cats[cat] = (e.cats[cat] || 0) + 1; e.subs[sub] = (e.subs[sub] || 0) + 1;
+    e.n++; e.cats[nc.category] = (e.cats[nc.category] || 0) + 1; e.subs[sub] = (e.subs[sub] || 0) + 1;
   }
   // 確認画面で確定した行（取引候補）からも覚える。店名は明細の元の表記のまま（半角カナ等でも同じ店と分かる）。
   //  ・人が決めた／直したもの（判定元=人）は重み3 … 1回で覚える（人の判断を優先）
@@ -1209,6 +1241,7 @@ async function getRules(env) {
     const key = normStore(r.store);
     if (!key) continue;
     const w = r.by === "人" ? 3 : 1;
+    Object.assign(r, { category: normCat(r.category, r.subcategory).category, subcategory: normCat(r.category, r.subcategory).subcategory });
     const e = (stat[key] ||= { n: 0, cats: {}, subs: {} });
     e.n += w; e.cats[r.category] = (e.cats[r.category] || 0) + w; e.subs[r.subcategory || ""] = (e.subs[r.subcategory || ""] || 0) + w;
     if (r.by === "人") { const u = (user[key] ||= { cats: {}, subs: {}, n: 0 }); u.n++; u.cats[r.category] = (u.cats[r.category] || 0) + 1; u.subs[r.subcategory || ""] = (u.subs[r.subcategory || ""] || 0) + 1; }
