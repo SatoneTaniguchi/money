@@ -502,6 +502,47 @@ async function getTrend(env, from, to) {
   return { ok: true, from, to, months };
 }
 
+// ---- 目的別貯金（「貯める」画面。Notion の「家計簿-目的別貯金」DB。Muse など他のAIからも Notion で読み書きできる） ----
+const DB_POTS_DEFAULT = "43b61552809a8102820ff76218106ca1";
+const POT_ICONS = ["pig", "plane", "home", "gift", "car", "laptop", "cap", "shield"];
+function potsDb(env) { return env.DB_POTS || DB_POTS_DEFAULT; }
+function potRow(p) {
+  const pr = p.properties || {};
+  return {
+    id: p.id,
+    name: pr["名前"]?.title?.[0]?.plain_text || "",
+    type: pr["種別"]?.select?.name || "目的",
+    target: pr["目標額"]?.number || 0,
+    saved: pr["貯めた額"]?.number || 0,
+    icon: pr["アイコン"]?.select?.name || "pig",
+    order: pr["並び順"]?.number ?? 0,
+  };
+}
+async function getPots(env) {
+  const pages = await queryAll(env, potsDb(env));
+  const rows = pages.filter((p) => !p.archived && !p.in_trash).map(potRow);
+  rows.sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name, "ja"));
+  return { ok: true, pots: rows.filter((r) => r.type !== "月目標"), monthlyGoal: (rows.find((r) => r.type === "月目標") || {}).target || 0, monthlyGoalId: (rows.find((r) => r.type === "月目標") || {}).id || null };
+}
+async function savePot(env, input) {
+  const props = {};
+  const type = input.type === "月目標" ? "月目標" : "目的";
+  props["種別"] = { select: { name: type } };
+  if (input.name != null || !input.id) props["名前"] = { title: [{ text: { content: String(input.name || (type === "月目標" ? "月の貯金目標" : "（名前なし）")).slice(0, 100) } }] };
+  if (input.target != null) props["目標額"] = { number: Math.max(0, Math.round(Number(input.target) || 0)) };
+  if (input.saved != null) props["貯めた額"] = { number: Math.max(0, Math.round(Number(input.saved) || 0)) };
+  if (input.icon != null) props["アイコン"] = { select: { name: POT_ICONS.includes(input.icon) ? input.icon : "pig" } };
+  if (input.order != null) props["並び順"] = { number: Number(input.order) || 0 };
+  if (input.id) { const r = await notion(env, `pages/${input.id}`, "PATCH", { properties: props }); return { ok: true, pot: potRow(r) }; }
+  const r = await notion(env, "pages", "POST", { parent: { database_id: potsDb(env) }, properties: props });
+  return { ok: true, pot: potRow(r) };
+}
+async function deletePot(env, id) {
+  if (!id) throw new Error("id が必要です");
+  await notion(env, `pages/${id}`, "PATCH", { archived: true });   // ごみ箱へ（Notion で復元できる）
+  return { ok: true, id };
+}
+
 async function getOptions(env) {
   const cats = await getCategories(env);
   const accs = await getAccounts(env);
@@ -1673,6 +1714,9 @@ export default {
         const input = await request.json();
         return json(await deleteTransaction(env, input.id));
       }
+      if (url.pathname === "/pots" && request.method === "GET") return json(await getPots(env));
+      if (url.pathname === "/pots/save" && request.method === "POST") return json(await savePot(env, await request.json()));
+      if (url.pathname === "/pots/delete" && request.method === "POST") return json(await deletePot(env, (await request.json()).id));
       if (url.pathname === "/trend" && request.method === "GET") {
         return json(await getTrend(env, url.searchParams.get("from"), url.searchParams.get("to")));
       }

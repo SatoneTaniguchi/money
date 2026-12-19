@@ -356,10 +356,8 @@
     <button data-tab="goals">貯める</button>
     <button data-tab="list">取引</button>
     <button data-tab="calendar" aria-label="カレンダー"><span data-ic="calendar"></span></button>
-    <button data-tab="bills" aria-label="支払い"><span data-ic="card"></span></button>
     <button data-tab="account">口座</button>
     <button data-tab="balance">残高</button>
-    <button data-tab="importlog" aria-label="取込記録"><span data-ic="inbox"></span></button>
   </div>
 
   <div id="content" class="list">
@@ -719,7 +717,7 @@ async function renderAnalysisTab(c){
     if(analysisChart){ analysisChart.destroy(); analysisChart = null; }
     const noB = !!lsGet("anNoBonus");
     const r = Analysis.compute(tr, month, fiscalNowInfo(), noB);
-    const goal = Number(lsGet("goal")) || 0;
+    const pd = lsGet("pots2") || {}; const goal = Number(pd.monthlyGoal) || 0;
     c.innerHTML = '<style>'+Analysis.css+'</style>' + Analysis.html(r, goal);
     const cv = $("anTrend");
     if(cv){
@@ -736,8 +734,13 @@ async function renderAnalysisTab(c){
     const bb = $("anBonus");
     if(bb) bb.onclick = ()=>{ lsSet("anNoBonus", !noB); draw(tr); };
     const gb = $("anGoalSet");
-    if(gb) gb.onclick = ()=>{ lsSet("goal", Number($("anGoal").value)||0); draw(tr); };
+    if(gb) gb.onclick = async ()=>{
+      const v = Number($("anGoal").value)||0;
+      try{ const cur = lsGet("pots2") || {}; await potApi("/pots/save", { id:cur.monthlyGoalId||undefined, type:"月目標", name:"月の貯金目標", target:v }); const d = await fetchPots(); draw(tr); }
+      catch(e){ toast("保存に失敗: "+e.message, true); }
+    };
   };
+  fetchPots().then(()=>{ if(state.tab==="analysis" && state.month===month && trend && trend.ok) draw(trend); }).catch(()=>{});
   if(trend && trend.ok) draw(trend);
   else c.innerHTML = '<div class="loading"><span class="spin"></span>分析を計算中…</div>';
   try{
@@ -754,7 +757,16 @@ async function renderAnalysisTab(c){
 // ---- 貯める（目的別の貯金） ----  この端末に保存（lsGet/lsSet "pots"）
 const POT_COLORS = ["#6cc1ea","#ff9fb4","#8fdcc3","#ffc98a","#b9b4f5","#f2d46b"];
 const POT_ICONS = Icons.POT;
-function getPots(){ const v = lsGet("pots"); return Array.isArray(v) ? v : []; }
+function getPots(){ const v = lsGet("pots2"); return v && Array.isArray(v.pots) ? v.pots : []; }
+async function fetchPots(){
+  const r = await fetch(API + "/pots?t=" + Date.now()); const d = await r.json();
+  if(!d.ok) throw new Error(d.error || "pots error");
+  lsSet("pots2", d); return d;
+}
+async function potApi(path, body){
+  const r = await fetch(API + path, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  const d = await r.json(); if(!d.ok) throw new Error(d.error || "保存に失敗しました"); return d;
+}
 function ringSVG(pct, color, size){
   const r = size/2 - 6, c = 2*Math.PI*r, p = Math.max(0, Math.min(100, pct));
   return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'"><circle cx="'+size/2+'" cy="'+size/2+'" r="'+r+'" fill="none" stroke="#e8f2f9" stroke-width="7"/>'
@@ -795,27 +807,42 @@ function renderGoalsTab(c){
       + '<div class="pg"><i style="width:'+pct+'%"></i></div>'
       + '<div class="pt-btns"><button data-pot="'+i+'" data-op="add">＋入れる</button><button class="g" data-pot="'+i+'" data-op="edit">編集</button></div></div>';
   }).join("") + '<button class="pt-add" id="potNew">＋ 目的を作る</button></div>'
-   + '<div class="pt-note">この画面の金額は、この端末に保存されます（家計簿の収支には影響しません）。実際に貯金へ移した額を、目的ごとに振り分けて管理します。</div>';
+   + '<div class="pt-note">この画面の金額は Notion の「家計簿-目的別貯金」に保存されます（家計簿の収支には影響しません）。実際に貯金へ移した額を、目的ごとに振り分けて管理します。</div>';
   c.innerHTML = h;
-  const save = (arr)=>{ lsSet("pots", arr); renderGoalsTab(c); };
-  const ask = (msg, def)=>{ const v = prompt(msg, def==null?"":def); return v; };
+  const ask = (msg, def)=> prompt(msg, def==null?"":def);
+  const run = async (fn)=>{ try{ await fn(); await fetchPots(); renderGoalsTab(c); }catch(e){ toast("保存に失敗: "+e.message, true); } };
   $("potNew").onclick = ()=>{
     const name = ask("目的の名前（例：旅行、家電、緊急用）"); if(!name) return;
     const t = Number(String(ask("目標額（円）","100000")||"").replace(/[^\d]/g,"")); if(!(t>0)) return;
-    const arr = getPots(); arr.push({ name:name.trim(), target:t, saved:0, icon:POT_ICONS[arr.length % POT_ICONS.length] }); save(arr);
+    const arr = getPots();
+    run(()=> potApi("/pots/save", { name:name.trim(), target:t, saved:0, icon:POT_ICONS[arr.length % POT_ICONS.length], order:arr.length+1 }));
   };
   c.querySelectorAll("[data-pot]").forEach(b=> b.onclick = ()=>{
-    const arr = getPots(), i = Number(b.dataset.pot), p = arr[i];
+    const arr = getPots(), p = arr[Number(b.dataset.pot)];
     if(b.dataset.op === "add"){
       const v = Number(String(ask("「"+p.name+"」に入れる額（円）。引き出すときはマイナス","10000")||"").replace(/[^\d-]/g,""));
-      if(!v) return; p.saved = Math.max(0, (p.saved||0) + v); save(arr);
+      if(!v) return; run(()=> potApi("/pots/save", { id:p.id, saved:Math.max(0,(p.saved||0)+v) }));
     }else{
       const m = ask("名前・目標額を直す。空にして決定すると削除します。\n形式：名前,目標額", p.name+","+p.target);
       if(m === null) return;
-      if(m.trim()===""){ if(confirm("「"+p.name+"」を削除しますか？")){ arr.splice(i,1); save(arr); } return; }
-      const [n, t] = m.split(","); if(n) p.name = n.trim(); const tv = Number(String(t||"").replace(/[^\d]/g,"")); if(tv>0) p.target = tv; save(arr);
+      if(m.trim()===""){ if(confirm("「"+p.name+"」を削除しますか？")) run(()=> potApi("/pots/delete", { id:p.id })); return; }
+      const [n, t] = m.split(","); const tv = Number(String(t||"").replace(/[^\d]/g,""));
+      run(()=> potApi("/pots/save", { id:p.id, name:(n||p.name).trim(), target: tv>0 ? tv : p.target }));
     }
   });
+  // Notion から最新を取り直す（別の端末・Muse での変更も反映）。古い端末内データがあれば Notion へ移す
+  (async()=>{
+    try{
+      const old = lsGet("pots");
+      if(Array.isArray(old) && old.length){
+        const cur = await fetchPots();
+        if(!cur.pots.length){ for(const [i,o] of old.entries()) await potApi("/pots/save", { name:o.name, target:o.target, saved:o.saved||0, icon:Icons.names.indexOf(o.icon)>=0?o.icon:"pig", order:i+1 }); }
+        lsSet("pots", null);
+      }
+      const d = await fetchPots();
+      if(state.tab === "goals" && JSON.stringify(d.pots) !== JSON.stringify(pots)) renderGoalsTab(c);
+    }catch(e){}
+  })();
 }
 
 function renderTab(){
@@ -932,7 +959,6 @@ const TYPE_LABEL = { "銀行":"銀行", "カード系列":"クレジットカー
 async function renderAccountTab(c){
   const s = state.summary, month = state.month, typeOf = accTypeMap();
   const entries = Object.entries(s.byAccount);
-  if(!entries.length){ c.innerHTML = '<div class="empty">この月の口座データはありません</div>'; return; }
   const draw = (bal)=>{
     if(state.tab !== "account" || state.month !== month) return;
     const { groups, order } = groupByType(entries.map(e=>e[0]), typeOf);
@@ -949,7 +975,8 @@ async function renderAccountTab(c){
           + '</div></div>';
       });
     });
-    c.innerHTML = h;
+    c.innerHTML = h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
+    renderBills($("accBills"));
   };
   draw(accBalCache || lsGet("balances"));
   const b = await fetchBalances(); draw(b);
@@ -2032,7 +2059,7 @@ async function submitCardDay(){
   // 楽観的更新：optionsの口座dayを書き換えて即反映
   const a = (state.options.accounts||[]).find(x=>x.name===name);
   if(a) a.day = day;
-  if(state.tab==="bills"||state.tab==="calendar") renderTab();
+  if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   toast("保存中…");
   try{
     const r = await fetch(API + "/account/day", {
@@ -2045,7 +2072,7 @@ async function submitCardDay(){
   }catch(e){
     toast("保存に失敗: "+e.message, true);
     await loadOptions();
-    if(state.tab==="bills"||state.tab==="calendar") renderTab();
+    if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   }
 }
 
@@ -2099,7 +2126,7 @@ async function submitBill(){
     optimistic = { id:"temp-"+Date.now(), ...data };
     bills.push(optimistic);
   }
-  if(state.tab==="bills"||state.tab==="calendar") renderTab();
+  if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   toast(isEdit ? "更新中…" : "登録中…");
 
   try{
@@ -2116,7 +2143,7 @@ async function submitBill(){
   }catch(e){
     toast((isEdit?"更新":"登録")+"に失敗: "+e.message, true);
     await loadBills();
-    if(state.tab==="bills"||state.tab==="calendar") renderTab();
+    if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   }
 }
 
@@ -2124,7 +2151,7 @@ async function deleteBill(id){
   if(!confirm("削除しますか？\n\n※Notionのゴミ箱に移動します")) return;
   const backup = bills.slice();
   bills = bills.filter(b=>b.id!==id);
-  if(state.tab==="bills"||state.tab==="calendar") renderTab();
+  if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   toast("削除中…");
   try{
     const r = await fetch(API + "/bill/delete", {
@@ -2137,7 +2164,7 @@ async function deleteBill(id){
   }catch(e){
     toast("削除に失敗しました。元に戻します", true);
     bills = backup;
-    if(state.tab==="bills"||state.tab==="calendar") renderTab();
+    if(state.tab==="bills"||state.tab==="account"||state.tab==="calendar") renderTab();
   }
 }
 $("billOverlay").onclick = closeBillSheet;
@@ -2334,9 +2361,9 @@ function renderBills(c){
         + '<div class="bill-info"><div class="bill-name">'+b.name+(off?' <span style="font-size:10px;color:var(--sub)">(無効)</span>':'')+'</div>'
         + '<div class="bill-sub">'+dayLabel+(b.account?" · "+b.account:"")+(b.memo?" · "+b.memo:"")+'</div>'
         + '<div class="bill-actions">'
-        + '<button class="bill-edit" data-id="'+b.id+'">✏️ 編集</button>'
+        + '<button class="bill-edit" data-id="'+b.id+'">'+ic("pencil",14)+' 編集</button>'
         + (b.day?'<button class="bill-ics" data-name="'+(b.name||"").replace(/"/g,"&quot;")+'" data-day="'+b.day+'" data-amount="'+(b.amount||0)+'">📅</button>':'')
-        + '<button class="bill-del" data-id="'+b.id+'">🗑</button>'
+        + '<button class="bill-del" data-id="'+b.id+'">'+ic("trash",14)+'</button>'
         + '</div></div>'
         + '<div class="bill-right">'
         + (b.amount?'<div class="bill-amt">¥'+b.amount.toLocaleString()+'</div>':'')
