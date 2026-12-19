@@ -38,7 +38,7 @@
   }
 
   // 1か月分の集計
-  function oneMonth(mo) {
+  function oneMonth(mo, noBonus) {
     var r = { income: 0, expense: 0, invest: 0, saving: 0, tatekae: 0, groups: {}, cats: {}, subs: {}, n: mo ? mo.n : 0 };
     GROUPS.forEach(function (g) { r.groups[g.key] = 0; });
     r.groups.other = 0;
@@ -60,6 +60,11 @@
         r.subs[key] = (r.subs[key] || 0) + c.subs[s];
       });
     });
+    var b = (mo && mo.bonus) || { income: 0, expense: 0 };
+    r.bonusIncome = b.income; r.bonusExpense = b.expense;
+    if (noBonus && (b.income || b.expense)) {
+      r.income -= b.income; r.expense -= b.expense; r.groups.tax = Math.max(0, r.groups.tax - b.expense);
+    }
     r.net = r.income - r.expense;
     r.cash = r.net - r.invest - r.saving;
     r.rate = r.income > 0 ? Math.round(r.net / r.income * 1000) / 10 : null;
@@ -67,8 +72,8 @@
   }
 
   // trend: /trend の結果。month: 見ている会計月。todayInfo: {month, elapsed, total}（今月のときだけ）
-  function compute(trend, month, todayInfo) {
-    var list = monthsBack(month, 6), series = list.map(function (m) { var o = oneMonth(trend.months[m]); o.month = m; return o; });
+  function compute(trend, month, todayInfo, noBonus) {
+    var list = monthsBack(month, 6), series = list.map(function (m) { var o = oneMonth(trend.months[m], noBonus); o.month = m; return o; });
     var cur = series[series.length - 1], prev = series.length > 1 ? series[series.length - 2] : null;
     // 先月までの3か月平均（収入がある＝入力がそろっている月だけ）
     var past = series.slice(0, -1).filter(function (x) { return x.income > 0 || x.expense > 0; }).slice(-3);
@@ -99,7 +104,7 @@
       var spentLife = cur.groups.var + cur.groups.self;
       pace = { spent: spentLife, forecast: Math.round(spentLife / todayInfo.elapsed * todayInfo.total), elapsed: todayInfo.elapsed, total: todayInfo.total };
     }
-    var res = { month: month, series: series, cur: cur, prev: prev, rows: rows, subscr: subscr, fixedSubs: fixedSubs, cut: cut, pace: pace, past: past.length };
+    var res = { noBonus: !!noBonus, month: month, series: series, cur: cur, prev: prev, rows: rows, subscr: subscr, fixedSubs: fixedSubs, cut: cut, pace: pace, past: past.length };
     res.notes = insights(res);
     return res;
   }
@@ -137,6 +142,9 @@
 
   function html(r, goal) {
     var c = r.cur, out = [];
+    // 賞与の切り替え
+    var hasBonus = r.series.some(function (x) { return x.bonusIncome > 0; });
+    if (hasBonus) out.push('<div class="an-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>賞与を除いて見る</b><div class="an-foot" style="margin-top:2px">賞与と、その税金・社会保険を除くと、ふだんの月と比べやすくなります</div></div><button id="anBonus" class="an-tg' + (r.noBonus ? ' on' : '') + '">' + (r.noBonus ? "除いている" : "含めている") + '</button></div>');
     // ひとこと
     out.push(card(h("ひとこと") + '<ul class="an-notes">' + r.notes.map(function (t) { return "<li>" + t + "</li>"; }).join("") + '</ul>'));
     // 今月のまとめ
@@ -227,6 +235,7 @@
     + ".an-row{margin:8px 0}.an-rl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}.an-p{color:var(--mute);font-size:11px;margin-left:4px}"
     + ".an-table>div{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:4px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--line2)}.an-table .th{color:var(--mute);font-size:11px}.an-table>div span:not(:first-child){text-align:right}"
     + ".an-foot{font-size:11px;color:var(--mute);margin-top:6px}.an-sub{font-size:12px;color:var(--mute);margin:10px 0 2px}"
+    + ".an-tg{border:2px solid #111;border-radius:99px;background:#fff;color:#111;font-weight:800;padding:6px 12px;white-space:nowrap}.an-tg.on{background:var(--yellow,#e6ff3d)}"
     + ".an-goal{display:flex;gap:8px;margin-bottom:6px}.an-goal input{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px;background:var(--cream);color:var(--ink)}.an-goal button{border:0;border-radius:10px;background:var(--brand);color:#fff;padding:8px 14px}";
 
   root.Analysis = { compute: compute, html: html, css: CSS, monthsBack: monthsBack, yen: yen };

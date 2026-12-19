@@ -470,7 +470,7 @@ async function recategorizeTransaction(env, input) {
 // 月ごとの推移（分析画面用）。期間内の取引を1回だけ取り、会計月・カテゴリ・サブカテゴリごとに合計して返す
 async function getTrend(env, from, to) {
   if (!/^\d{4}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}$/.test(to || "") || from > to) throw new Error("from / to は YYYY-MM で指定してください");
-  const [cats, dateProp] = await Promise.all([getCategories(env), findDateProp(env, env.DB_TX)]);
+  const [cats, dateProp, txTitleProp] = await Promise.all([getCategories(env), findDateProp(env, env.DB_TX), getTitleProp(env, env.DB_TX)]);
   const start = fiscalRange(from).start, end = fiscalRange(to).end;
   const txs = await queryAll(env, env.DB_TX, { and: [
     { property: dateProp, date: { on_or_after: start } },
@@ -487,8 +487,14 @@ async function getTrend(env, from, to) {
     if (!cat) continue;
     const amount = t.properties[P.amount]?.number || 0;
     const sub = t.properties[P.subcat]?.select?.name || "";
-    const mo = (months[m] ||= { cats: {}, n: 0 });
+    const mo = (months[m] ||= { cats: {}, n: 0, bonus: { income: 0, expense: 0 } });
     mo.n++;
+    // 賞与（メモが「給与明細 YYYY-MM賞与 …」）の分は別に集計して、通常月と比べられるようにする
+    const memo = t.properties[txTitleProp]?.title?.[0]?.plain_text || "";
+    if (/^給与明細\s*\S*賞与/.test(memo)) {
+      if (/収入/.test(cat.kind || "")) mo.bonus.income += amount;
+      else if (/支出|固定費/.test(cat.kind || "") && cat.name !== "投資" && cat.name !== "貯金") mo.bonus.expense += amount;
+    }
     const c = (mo.cats[cat.name] ||= { kind: cat.kind, amount: 0, subs: {} });
     c.amount += amount;
     c.subs[sub] = (c.subs[sub] || 0) + amount;

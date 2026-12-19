@@ -717,7 +717,8 @@ async function renderAnalysisTab(c){
   const draw = (tr)=>{
     if(state.tab !== "analysis" || state.month !== month) return;
     if(analysisChart){ analysisChart.destroy(); analysisChart = null; }
-    const r = Analysis.compute(tr, month, fiscalNowInfo());
+    const noB = !!lsGet("anNoBonus");
+    const r = Analysis.compute(tr, month, fiscalNowInfo(), noB);
     const goal = Number(lsGet("goal")) || 0;
     c.innerHTML = '<style>'+Analysis.css+'</style>' + Analysis.html(r, goal);
     const cv = $("anTrend");
@@ -732,6 +733,8 @@ async function renderAnalysisTab(c){
         options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom",labels:{boxWidth:10,font:{size:11}}}}, scales:{ y:{ ticks:{ callback:v=>(v/10000)+"万" } } } }
       });
     }
+    const bb = $("anBonus");
+    if(bb) bb.onclick = ()=>{ lsSet("anNoBonus", !noB); draw(tr); };
     const gb = $("anGoalSet");
     if(gb) gb.onclick = ()=>{ lsSet("goal", Number($("anGoal").value)||0); draw(tr); };
   };
