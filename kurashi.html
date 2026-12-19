@@ -170,6 +170,15 @@ function setInboxCount(n){ const el = document.getElementById('nInboxN'); el.tex
 window.addEventListener('message', e => { if (e.data && e.data.type === 'inbox-count') setInboxCount(e.data.n); });
 fetch(MONEY_API + '/inbox/pending').then(r => r.json()).then(j => { if (j && j.items) setInboxCount(j.items.length); }).catch(() => {});
 
+// ---------- 先読み：1日の画面が出たら、家計簿・確認・日記を裏で読み込んでおく（タブを開いた瞬間に出る） ----------
+function preloadPanes(){
+  [['money', 1200], ['inbox', 3500], ['diary', 7000]].forEach(([name, ms]) => setTimeout(() => {
+    const f = document.querySelector('#' + PANES[name] + ' iframe');
+    if (f && !f.src) f.src = f.dataset.src;
+  }, ms));
+}
+window.addEventListener('load', preloadPanes);
+
 // ---------- タブ ----------
 let cur = 'day';
 function go(name){
@@ -199,7 +208,10 @@ function renderHead(){
   document.getElementById('todayBtn').style.visibility = day === t ? 'hidden' : 'visible';
 }
 
-const cache = { month:{}, diaries:null };
+// 前回の表示を端末に覚えておき、開いた瞬間に出して、裏で最新に差し替える（待たせない）
+function lsGet(k){ try { const v = localStorage.getItem('kk:' + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function lsSet(k, v){ try { localStorage.setItem('kk:' + k, JSON.stringify(v)); } catch (e) { try { Object.keys(localStorage).filter(x => x.indexOf('kk:dy:') === 0).forEach(x => localStorage.removeItem(x)); } catch (e2) {} } }
+const cache = { month:{}, diaries:null, day:{} };
 async function getJSON(url){
   const r = await fetch(url);
   const j = await r.json().catch(() => null);
@@ -220,10 +232,8 @@ async function loadDay(fresh){
 // お金：その日の会計月の一覧を取り、その日の分だけ出す
 async function loadMoney(ds, my){
   const el = document.getElementById('mBody');
-  try {
-    const fm = fiscalMonthOf(ds);
-    const s = cache.month[fm] || (cache.month[fm] = await getJSON(MONEY_API + '/summary?month=' + fm));
-    if (my !== seq) return;
+  const fm = fiscalMonthOf(ds);
+  const draw = (s) => {
     const list = (s.transactions || []).filter(t => String(t.date || '').slice(0,10) === ds);
     let out = 0, inc = 0;
     list.forEach(t => { const k = kindOf(t.kind); if (k === 'income') inc += t.amount; else if (k === 'variable' || k === 'fixed') out += t.amount; });
@@ -240,8 +250,20 @@ async function loadMoney(ds, my){
           return '<div class="tx"><div class="m"><div class="c">' + esc(cat) + '</div>' + (note ? '<div class="n">' + esc(note) + '</div>' : '')
             + '</div><div class="a tabular' + (k === 'income' ? ' in' : '') + '">' + (k === 'income' ? '+' : '') + yen(t.amount) + '</div></div>';
         }).join('') + budgetLine(s);
-  } catch (e) {
+  };
+  // ① 前回の分があれば、すぐ出す
+  const old = cache.month[fm] || lsGet('sum:' + fm);
+  let shown = false;
+  if (old){ draw(old); shown = true; }
+  // ② 裏で最新を取って差し替える
+  try {
+    const s = cache.month[fm] || await getJSON(MONEY_API + '/summary?month=' + fm);
+    cache.month[fm] = s;
+    if (!s.transactions || s.transactions.length < 2000) lsSet('sum:' + fm, { transactions: s.transactions, budget: s.budget, budgetRemaining: s.budgetRemaining });
     if (my !== seq) return;
+    draw(s);
+  } catch (e) {
+    if (my !== seq || shown) return;
     el.className = 'err'; el.textContent = '家計簿を読み込めませんでした（' + e.message + '）';
   }
 }
@@ -276,10 +298,7 @@ async function loadTweets(ds, my){
 // 日記（最近100件をまとめて取り、その日の分を探す）
 async function loadDiary(ds, my){
   const el = document.getElementById('yBody');
-  try {
-    if (!cache.diaries) cache.diaries = await getJSON(DIARY_API + '/diaries?range=all');
-    if (my !== seq) return;
-    const page = (cache.diaries.results || []).find(p => ((p.properties || {})['(A) Date'] || {}).date && p.properties['(A) Date'].date.start.slice(0,10) === ds);
+  const drawDiary = (page) => {
     el.className = '';
     if (!page){ el.innerHTML = '<div class="empty">この日の日記はありません</div>'; return; }
     const p = page.properties;
@@ -295,8 +314,21 @@ async function loadDiary(ds, my){
       + (tags.length ? '<div class="tags">' + tags.map(t => '<span>' + esc(t) + '</span>').join('') + '</div>' : '')
       + rows.map(r => '<div class="row"><b>' + r[0] + '</b>' + esc(r[1]) + '</div>').join('')
       + (photo ? '<img class="ph" loading="lazy" src="' + esc(photo) + '" alt="">' : '');
+  };
+  const findPage = (j) => (j.results || []).find(p => ((p.properties || {})['(A) Date'] || {}).date && p.properties['(A) Date'].date.start.slice(0,10) === ds);
+  let shown = false;
+  try {
+    // 日記は「その日の1件」だけ取る（全件取得は遅い）。前回の分があれば先に出す
+    const old = cache.day[ds] || lsGet('dy:' + ds);
+    if (old){ drawDiary(findPage(old)); shown = true; }
+    const j = await getJSON(DIARY_API + '/diaries?range=all&date=' + ds);
+    cache.day[ds] = j;
+    lsSet('dy:' + ds, { results: (j.results || []).filter(p => ((p.properties || {})['(A) Date'] || {}).date && p.properties['(A) Date'].date.start.slice(0,10) === ds) });
+    if (my !== seq) return;
+    drawDiary(findPage(j));
   } catch (e) {
     if (my !== seq) return;
+    if (shown) return;
     el.className = 'err'; el.textContent = '日記を読み込めませんでした（' + e.message + '）';
   }
 }

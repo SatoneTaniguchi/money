@@ -94,10 +94,13 @@ async function notion(env, path, method = "GET", body) {
   return data;
 }
 
+const schemaMemo = new Map();   // 列名の調べ直しを減らす（Notionへの呼び出しが減って速くなる）
 async function getTitleProp(env, dbId) {
+  const mk = "title:" + dbId;
+  if (schemaMemo.has(mk)) return schemaMemo.get(mk);
   const db = await notion(env, `databases/${dbId}`);
   for (const [name, prop] of Object.entries(db.properties)) {
-    if (prop.type === "title") return name;
+    if (prop.type === "title") { schemaMemo.set(mk, name); return name; }
   }
   throw new Error("title property not found in " + dbId);
 }
@@ -109,15 +112,17 @@ function normName(s) {
 
 // 「(A)日付」を名前で狙い撃ち。"最終更新日時"のような last_edited_time / created_time は除外
 async function findDateProp(env, dbId) {
+  const mk = "date:" + dbId;
+  if (schemaMemo.has(mk)) return schemaMemo.get(mk);
   const db = await notion(env, `databases/${dbId}`);
   const target = normName(P.date);
   // ① 名前が (A)日付 に一致する、本物のDate列を最優先
   for (const [name, prop] of Object.entries(db.properties)) {
-    if (prop.type === "date" && normName(name) === target) return name;
+    if (prop.type === "date" && normName(name) === target) { schemaMemo.set(mk, name); return name; }
   }
   // ② それ以外で、編集日時/作成日時を除いた最初のDate列
   for (const [name, prop] of Object.entries(db.properties)) {
-    if (prop.type === "date") return name;
+    if (prop.type === "date") { schemaMemo.set(mk, name); return name; }
   }
   throw new Error("date property not found in " + dbId);
 }
@@ -298,18 +303,21 @@ async function addTransaction(env, input) {
 }
 
 async function getSummary(env, monthStr) {
-  const cats = await getCategories(env);
-  const accs = await getAccounts(env);
-  const dateProp = await findDateProp(env, env.DB_TX);
-  const txTitleProp = await getTitleProp(env, env.DB_TX);
+  const [cats, accs, dateProp, txTitleProp, monthTitle] = await Promise.all([
+    getCategories(env), getAccounts(env), findDateProp(env, env.DB_TX), getTitleProp(env, env.DB_TX), getTitleProp(env, env.DB_MONTH),
+  ]);
   const { start, end } = fiscalRange(monthStr);
 
-  const txs = await queryAll(env, env.DB_TX, {
-    and: [
-      { property: dateProp, date: { on_or_after: start } },
-      { property: dateProp, date: { before: end } },
-    ],
-  });
+  // 取引の一覧と、月ページ（予算）は同時に取る
+  const [txs, monthPages] = await Promise.all([
+    queryAll(env, env.DB_TX, {
+      and: [
+        { property: dateProp, date: { on_or_after: start } },
+        { property: dateProp, date: { before: end } },
+      ],
+    }),
+    queryAll(env, env.DB_MONTH, { property: monthTitle, title: { equals: monthStr } }),
+  ]);
 
   let income = 0, variableExpense = 0, fixedExpense = 0;
   const byCategory = {};
@@ -355,10 +363,6 @@ async function getSummary(env, monthStr) {
     });
   }
 
-  const monthTitle = await getTitleProp(env, env.DB_MONTH);
-  const monthPages = await queryAll(env, env.DB_MONTH, {
-    property: monthTitle, title: { equals: monthStr },
-  });
   const budget = monthPages[0]?.properties?.[P.budget]?.number
                  ?? Number(env.DEFAULT_BUDGET || 100000);
 
@@ -937,13 +941,18 @@ async function diaryFetch(request, env, url) {
           startDate = d.toISOString().split("T")[0];
         }
 
-        const filter = startDate
-          ? { property: "(A) Date", date: { on_or_after: startDate } }
-          : undefined;
+        // 1日の画面は「その日の1件」だけ欲しい。date=YYYY-MM-DD があれば、その日だけ取る（全件取得より桁違いに速い）
+        const onlyDate = url.searchParams.get("date");
+        const oneDay = /^\d{4}-\d{2}-\d{2}$/.test(onlyDate || "");
+        const filter = oneDay
+          ? { property: "(A) Date", date: { equals: onlyDate } }
+          : startDate
+            ? { property: "(A) Date", date: { on_or_after: startDate } }
+            : undefined;
 
         const body = {
           sorts: [{ property: "(A) Date", direction: "descending" }],
-          page_size: 100,
+          page_size: oneDay ? 10 : 100,
         };
         if (filter) body.filter = filter;
 

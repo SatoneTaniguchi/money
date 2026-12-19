@@ -575,28 +575,48 @@ function shiftMonth(dir){
 }
 
 // ---- 起動：カテゴリ・口座を取得 ----
+// 前回の表示を端末に覚えておき、開いた瞬間に出して裏で最新に差し替える
+function lsGet(k){ try{ const v = localStorage.getItem("kk2:"+k); return v ? JSON.parse(v) : null; }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem("kk2:"+k, JSON.stringify(v)); }catch(e){} }
+
 async function loadOptions(){
+  const cached = lsGet("options");
+  if(cached && cached.ok && !(state.options.categories||[]).length){ state.options = cached; try{ buildSelects(); }catch(e){} }
   try{
     const r = await fetch(API + "/options");
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || "options error");
     state.options = d;
+    lsSet("options", d);
     buildSelects();
-  }catch(e){ toast("一覧の取得に失敗: " + e.message, true); }
+    if(state.summary) renderTab();   // 一覧が最新になったので、いま出している集計も描き直す
+  }catch(e){ if(!(state.options.categories||[]).length) toast("一覧の取得に失敗: " + e.message, true); }
 }
 
 // ---- 集計を取得 ----
 async function loadSummary(){
   $("mlabel").textContent = state.month;
-  $("content").innerHTML = '<div class="loading"><span class="spin"></span>読み込み中…</div>';
+  const month = state.month;
+  const inMemory = state.summary && state.summary.month === month;   // 同じ月をもう出している（追加・削除のあとの読み直し）なら、そのまま見せて裏で更新
+  const cached = inMemory ? null : lsGet("summary:"+month);
+  if(inMemory){
+    // 画面はそのまま。最新が届いたら差し替える
+  }else if(cached && cached.ok){
+    state.summary = cached; renderHero(); renderTab();   // 前回の分をすぐ出す（裏で最新を取る）
+  }else{
+    $("content").innerHTML = '<div class="loading"><span class="spin"></span>読み込み中…</div>';
+  }
   try{
-    const r = await fetch(API + "/summary?month=" + state.month + "&t=" + Date.now());
+    const r = await fetch(API + "/summary?month=" + month + "&t=" + Date.now());
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || "summary error");
+    if(state.month !== month) return;   // 読み込み中に別の月へ移っていたら捨てる
+    lsSet("summary:"+month, d);
     state.summary = d;
     renderHero();
     renderTab();
   }catch(e){
+    if((inMemory || (cached && cached.ok)) && state.month === month) return;   // 前回の分が出ているなら、そのまま
     $("content").innerHTML = '<div class="empty">読み込みに失敗しました<br>'+e.message+'</div>';
     toast("集計の取得に失敗: " + e.message, true);
   }
@@ -1752,7 +1772,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 });
 
 // ---- 起動 ----
-(async()=>{ checkPayday(); await loadOptions(); await loadBills(); await loadSummary(); })();
+(async()=>{ checkPayday(); await Promise.all([loadOptions(), loadBills(), loadSummary()]); })();   // 3つを同時に取る（順番待ちしない）
 
 // ============================================================
 //  支払管理（Notion: 固定費・サブスクDB）
