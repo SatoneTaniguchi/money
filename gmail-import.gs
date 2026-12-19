@@ -2,14 +2,14 @@
  * くらしログ：Gmail → 取り込み窓口（/inbox）
  *
  * あなたの Google アカウントの「Google Apps Script」で動かします（無料。AIは使わず、決まった書式を読むだけ）。
- * カード会社の通知メールを数分おきに読んで、窓口に送ります。送った分は取引候補に入り、
+ * カード会社の通知メールを1時間おきに読んで、窓口に送ります。送った分は取引候補に入り、
  * アプリの「確認」タブで確定するまで、家計簿には入りません。
  *
  * 設定（最初の1回だけ）
  *   1. https://script.google.com で「新しいプロジェクト」を作り、このファイルの中身を貼り付けて保存。
  *   2. 左の「プロジェクトの設定」→「スクリプト プロパティ」に、名前 INBOX_KEY ・値 ＝ Cloudflare に登録した INBOX_KEY と同じ文字列 を追加。
  *      （この値は人だけが扱う。このファイルや GitHub には書かない）
- *   3. 関数 setup を1回実行（Gmail へのアクセスを許可）。5分おきの実行が登録されます。
+ *   3. 関数 setup を1回実行（Gmail へのアクセスを許可）。1時間おきの実行が登録されます。
  *   4. 動作確認：関数 run を手動で実行 →「実行ログ」に「送信 n件」と出れば成功。
  *
  * 仕組み
@@ -31,7 +31,7 @@ var SOURCES = [
 function setup() {
   GmailApp.createLabel(DONE_LABEL);   // 既にあれば何もしない扱いにするため、失敗しても続行
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'run') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('run').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('run').timeBased().everyHours(1).create();
 }
 
 function run() {
