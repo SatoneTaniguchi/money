@@ -467,6 +467,35 @@ async function recategorizeTransaction(env, input) {
   return { ok: true, id: input.id, category: cat.name, subcategory: n.subcategory };
 }
 
+// 月ごとの推移（分析画面用）。期間内の取引を1回だけ取り、会計月・カテゴリ・サブカテゴリごとに合計して返す
+async function getTrend(env, from, to) {
+  if (!/^\d{4}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}$/.test(to || "") || from > to) throw new Error("from / to は YYYY-MM で指定してください");
+  const [cats, dateProp] = await Promise.all([getCategories(env), findDateProp(env, env.DB_TX)]);
+  const start = fiscalRange(from).start, end = fiscalRange(to).end;
+  const txs = await queryAll(env, env.DB_TX, { and: [
+    { property: dateProp, date: { on_or_after: start } },
+    { property: dateProp, date: { before: end } },
+  ] });
+  const months = {};
+  for (const t of txs) {
+    const date = t.properties[dateProp]?.date?.start || "";
+    if (!date) continue;
+    const m = fiscalMonthOf(date);
+    if (m < from || m > to) continue;
+    const catId = t.properties[P.category]?.relation?.[0]?.id;
+    const cat = catId ? cats.byId[catId] : null;
+    if (!cat) continue;
+    const amount = t.properties[P.amount]?.number || 0;
+    const sub = t.properties[P.subcat]?.select?.name || "";
+    const mo = (months[m] ||= { cats: {}, n: 0 });
+    mo.n++;
+    const c = (mo.cats[cat.name] ||= { kind: cat.kind, amount: 0, subs: {} });
+    c.amount += amount;
+    c.subs[sub] = (c.subs[sub] || 0) + amount;
+  }
+  return { ok: true, from, to, months };
+}
+
 async function getOptions(env) {
   const cats = await getCategories(env);
   const accs = await getAccounts(env);
@@ -1637,6 +1666,9 @@ export default {
       if (url.pathname === "/delete" && request.method === "POST") {
         const input = await request.json();
         return json(await deleteTransaction(env, input.id));
+      }
+      if (url.pathname === "/trend" && request.method === "GET") {
+        return json(await getTrend(env, url.searchParams.get("from"), url.searchParams.get("to")));
       }
       if (url.pathname === "/recategorize" && request.method === "POST") {
         return json(await recategorizeTransaction(env, await request.json()));

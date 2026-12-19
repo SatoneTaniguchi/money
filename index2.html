@@ -338,6 +338,7 @@
 
   <div class="tabs">
     <button data-tab="category" class="on">カテゴリ</button>
+    <button data-tab="analysis">分析</button>
     <button data-tab="list">取引</button>
     <button data-tab="calendar">📅</button>
     <button data-tab="bills">💳</button>
@@ -479,6 +480,7 @@
   </div>
 </div>
 
+<script src="analysis.js"></script>
 <script>
 // ============================================================
 //  設定：あなたのWorkerのURL
@@ -658,9 +660,57 @@ function categoryDetailHTML(name, total){
   return h;
 }
 
+
+// ---- 分析タブ ----
+let analysisChart = null;
+function fiscalNowInfo(){   // 今日が属する会計月と、その月の経過日数
+  const t = new Date(Date.now() + 9*3600*1000), y = t.getUTCFullYear(), m = t.getUTCMonth()+1, d = t.getUTCDate();
+  let fy = y, fm = m; if(d >= 26){ fm++; if(fm > 12){ fm = 1; fy++; } }
+  const start = Date.UTC(fm===1 ? fy-1 : fy, fm===1 ? 11 : fm-2, 26), end = Date.UTC(fy, fm-1, 26);
+  const today = Date.UTC(y, m-1, d);
+  return { month: fy+"-"+String(fm).padStart(2,"0"), elapsed: Math.floor((today-start)/864e5)+1, total: Math.round((end-start)/864e5) };
+}
+async function renderAnalysisTab(c){
+  const month = state.month, list = Analysis.monthsBack(month, 6);
+  const key = "trend:"+list[0]+":"+month;
+  let trend = lsGet(key);
+  const draw = (tr)=>{
+    if(state.tab !== "analysis" || state.month !== month) return;
+    if(analysisChart){ analysisChart.destroy(); analysisChart = null; }
+    const r = Analysis.compute(tr, month, fiscalNowInfo());
+    const goal = Number(lsGet("goal")) || 0;
+    c.innerHTML = '<style>'+Analysis.css+'</style>' + Analysis.html(r, goal);
+    const cv = $("anTrend");
+    if(cv){
+      analysisChart = new Chart(cv.getContext("2d"), {
+        type:"bar",
+        data:{ labels:r.series.map(x=>x.month.slice(2)),
+          datasets:[
+            { type:"bar", label:"収入", data:r.series.map(x=>x.income), backgroundColor:"#8fdcc3", borderRadius:4 },
+            { type:"bar", label:"支出", data:r.series.map(x=>x.expense), backgroundColor:"#ff9fb0", borderRadius:4 },
+            { type:"line", label:"差額", data:r.series.map(x=>x.income>0 ? x.net : null), borderColor:"#3198d2", backgroundColor:"#3198d2", tension:.25, spanGaps:false } ] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom",labels:{boxWidth:10,font:{size:11}}}}, scales:{ y:{ ticks:{ callback:v=>(v/10000)+"万" } } } }
+      });
+    }
+    const gb = $("anGoalSet");
+    if(gb) gb.onclick = ()=>{ lsSet("goal", Number($("anGoal").value)||0); draw(tr); };
+  };
+  if(trend && trend.ok) draw(trend);
+  else c.innerHTML = '<div class="loading"><span class="spin"></span>分析を計算中…</div>';
+  try{
+    const res = await fetch(API+"/trend?from="+list[0]+"&to="+month+"&t="+Date.now());
+    const d = await res.json();
+    if(!d.ok) throw new Error(d.error || "trend error");
+    lsSet(key, d); draw(d);
+  }catch(e){
+    if(!(trend && trend.ok) && state.tab === "analysis") c.innerHTML = '<div class="empty">分析の取得に失敗しました<br>'+escH(e.message)+'<br><small>サーバー側の更新（公開）が済んでいないと出ません</small></div>';
+  }
+}
+
 function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
+  if(analysisChart && state.tab !== "analysis"){ analysisChart.destroy(); analysisChart = null; }
 
   if(state.tab === "category"){
     const entries = Object.entries(s.byCategory)
@@ -692,6 +742,10 @@ function renderTab(){
           backgroundColor: entries.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]), borderWidth:0 }] },
       options:{ cutout:"68%", plugins:{legend:{display:false},tooltip:{enabled:true}}, responsive:true, maintainAspectRatio:false }
     });
+  }
+
+  else if(state.tab === "analysis"){
+    renderAnalysisTab(c);
   }
 
   else if(state.tab === "list"){
