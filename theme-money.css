@@ -73,3 +73,9 @@ input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(
 .cbar{ background:#fff; border:2px solid #111; border-radius:99px; overflow:hidden; }
 .cbar i{ border-right:2px solid #111; }
 .payday{ background:var(--yellow); color:#111; border:2px solid #111; font-weight:800; }
+
+/* --- 体裁の微調整 ----------------------------------------------------- */
+.toast,.toast.err{ border-radius:18px; max-width:86vw; text-align:center; }
+.tabs{ overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; gap:2px; }
+.tabs::-webkit-scrollbar{ display:none; }
+.tabs button{ flex:0 0 auto !important; padding:7px 12px !important; }
