@@ -6,61 +6,62 @@
    ===================================================================== */
 
 :root{
-  /* --- 基本の色 ---------------------------------------------------- */
-  --cream:   #f4fbff;   /* 背景（ごくうすい水色） */
+  /* --- 基本の色（白・黒・蛍光イエロー） ---------------------------- */
+  --cream:   #f6f6f3;   /* 背景 */
   --paper:   #ffffff;   /* カード */
-  --ink:     #24394d;   /* 文字 */
-  --ink2:    #5a7186;   /* 文字（やや薄） */
-  --mute:    #7a8fa1;   /* 補足の文字 */
-  --line:    #dcebf5;   /* 区切り線・枠 */
-  --line2:   #e9f3fa;   /* もっと薄い区切り線 */
+  --ink:     #111111;   /* 文字 */
+  --ink2:    #444444;   /* 文字（やや薄） */
+  --mute:    #757575;   /* 補足の文字 */
+  --line:    #111111;   /* 枠線（太めの黒） */
+  --line2:   #e6e6e2;   /* 薄い区切り線 */
 
-  /* --- メインの水色（スカイブルー）-------------------------------- */
-  --brand:   #3198d2;
-  --brand-d: #1f7bad;   /* 文字・アクティブ用（読みやすい濃さ） */
-  --brand-m: #2a8bc0;
-  --brand-l: #6cc1ea;
-  --brand-xl:#e1f3fc;   /* うすい青（選択中の背景など） */
+  /* --- メイン：黒 + 蛍光イエロー ----------------------------------- */
+  --yellow:  #e6ff3d;
+  --brand:   #111111;
+  --brand-d: #111111;
+  --brand-m: #333333;
+  --brand-l: #c8e617;
+  --brand-xl:#f1ffa8;   /* 選択中の背景など */
 
-  /* --- 差し色（パステル） ------------------------------------------ */
+  /* --- 差し色 ------------------------------------------------------ */
   --pink:    #ff9fb4;
   --pink-l:  #fde8ee;
   --mint:    #8fdcc3;
-  --mint-d:  #178a69;   /* 収入・OKの文字 */
+  --mint-d:  #0f8a63;   /* 収入・OKの文字 */
   --butter:  #ffd97a;
-  --gold:    #c98a14;
-  --coral:   #e5607a;   /* 支出・警告の文字 */
-  --coral-l: #ff8fa3;
+  --gold:    #b07a10;
+  --coral:   #e0334f;   /* 支出・警告の文字 */
+  --coral-l: #ff6b81;
 
   /* --- かたち ------------------------------------------------------ */
   --r-card:  20px;
   --r-pill:  99px;
-  --shadow:  0 3px 14px rgba(49,152,210,.10);
+  --shadow:  3px 3px 0 #111;
 
-  /* --- 旧名（kurashi / 家計簿 が使っている名前）を新しい色につなぐ --- */
+  /* --- 旧名（kurashi / 家計簿 が使っている名前） ------------------- */
   --bg:      var(--cream);
   --card:    var(--paper);
   --sub:     var(--mute);
   --navy:    var(--brand-d);
   --navy2:   var(--brand-m);
   --green:   var(--mint-d);
-  --blue:    var(--brand-m);
+  --blue:    #1c6fb5;
   --red:     var(--coral);
-  --good:    #c4efdf;
+  --good:    var(--yellow);
   --over:    var(--coral-l);
 
   /* --- 旧名（日記が使っている名前） -------------------------------- */
-  --bg2:     #eef8fe;
-  --bg3:     #e1f1fb;
+  --bg2:     #efefeb;
+  --bg3:     #e6e6e2;
   --surface: var(--paper);
-  --border:  #d3e6f3;
-  --accent:  var(--brand);
+  --border:  #111111;
+  --accent:  #111111;
   --accent2: var(--mint-d);
-  --accent3: #ff8fa8;
+  --accent3: #ff6b81;
   --warn:    var(--gold);
   --text:    var(--ink);
   --text2:   var(--ink2);
-  --text3:   #9fb1c0;
+  --text3:   #9a9a9a;
   --radius:  16px;
 }
 
@@ -68,20 +69,15 @@
 html,body,button,input,select,textarea{
   font-family:'Zen Maru Gothic','Zen Kaku Gothic New',sans-serif;
 }
-body{ background:linear-gradient(180deg,#e6f6ff 0,var(--cream) 280px) no-repeat,var(--cream); color:var(--ink); }
-.mincho,.mlabel{ font-family:'Zen Maru Gothic',sans-serif; }
+body{ background:var(--cream); color:var(--ink); font-weight:500; }
+.mincho,.mlabel{ font-family:'Zen Maru Gothic',sans-serif; font-weight:900; }
 .tabular{ font-variant-numeric:tabular-nums; }
+h1,h2,h3{ font-weight:900; letter-spacing:.3px; }
 
-/* --- くらしログ（入れ物）------------------------------------------- */
-nav{ background:rgba(255,255,255,.94); border-top:1px solid var(--line); }
-nav button.on{ color:var(--brand-d); }
-nav button.on svg{ stroke-width:2; }
-.card{ border-radius:var(--r-card); box-shadow:var(--shadow); }
-.dnav{ border-color:var(--line); box-shadow:var(--shadow); }
-.chip{ border-color:var(--line); color:var(--brand-d); background:var(--paper); }
-.dy .tags span{ background:var(--brand-xl); color:var(--brand-d); }
-
-/* --- 日記 ------------------------------------------------------------ */
-.header,.today-sticky-top{ background:rgba(244,251,255,.94); }
-.tab.active{ color:var(--brand-d); border-bottom-color:var(--brand); }
-.date-badge{ font-family:'Zen Maru Gothic',sans-serif; background:var(--brand-xl); border-color:transparent; color:var(--brand-d); }
+/* --- くらしログ（入れ物）：黒いナビ + 蛍光イエローの選択 ------------- */
+nav{ background:#111; border-top:0; }
+nav button{ color:#9a9a9a; }
+nav button.on{ color:var(--yellow); }
+nav button.on svg{ stroke-width:2.2; }
+.card{ border-radius:var(--r-card); border:2px solid #111; box-shadow:var(--shadow); }
+.dnav{ border:2px solid #111; box-shadow:2px 2px 0 #111; }

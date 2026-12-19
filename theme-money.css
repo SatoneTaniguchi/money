@@ -1,42 +1,75 @@
 /* =====================================================================
-   家計簿（index2.html）専用の見た目。色は theme.css の変数を使っています。
+   家計簿（index2.html）専用の見た目。黒 × 蛍光イエロー × 太い枠線。
+   色は theme.css の変数を使っています。
    ===================================================================== */
 
-/* --- 家計簿 ---------------------------------------------------------- */
+h1.mincho{ font-size:34px; letter-spacing:1px; }
+.logo-sub{ color:#111 !important; font-weight:700; }
+
+/* --- 一番上のカード：黒地に白と蛍光イエロー ------------------------- */
 .hero{
   border-radius:28px;
-  background:linear-gradient(150deg,#4fb4e6,#2b8fca);
-  box-shadow:0 10px 24px rgba(49,152,210,.28);
+  background:#111;
+  box-shadow:4px 4px 0 var(--yellow), 4px 4px 0 2px #111;
+  color:#fff;
 }
-.hero .row,.hero .used,.hero .rem,.bar-cap{ color:rgba(255,255,255,.88); }
-.bar{ background:rgba(255,255,255,.28); }
-.stat,.ccard,.txrow,.donut-wrap,.day-detail,.bill-card,.bills-total,.ilog-card,.ilog-filter-bar,.rrow{
+.hero .row,.hero .used,.hero .rem,.bar-cap{ color:rgba(255,255,255,.82); }
+.hero .used-v,.hero .rem-v{ font-weight:900; }
+.hero .used-v{ color:#fff; }
+.bar{ background:rgba(255,255,255,.22); border-radius:99px; }
+.bar i{ border-radius:99px; }
+.hero .row span:last-child{ color:var(--yellow); font-weight:800; }
+
+/* --- カード類：白地・太い黒枠・ずらした影 ----------------------------- */
+.stat,.ccard,.txrow,.donut-wrap,.day-detail,.bill-card,.bills-total,.ilog-card,.ilog-filter-bar,.rrow,.an-card{
+  border:2px solid #111 !important;
   border-radius:var(--r-card);
   box-shadow:var(--shadow);
+  background:#fff;
 }
 .stat{ border-radius:18px; }
-.seg{ background:rgba(49,152,210,.10); }
-.seg button.on{ box-shadow:0 1px 5px rgba(49,152,210,.18); color:var(--brand-d); }
-.fab{ background:var(--brand); box-shadow:0 8px 20px rgba(49,152,210,.38); }
-.fab.scan{ background:var(--mint-d); box-shadow:0 6px 16px rgba(63,159,122,.35); }
-.submit,.bills-add-btn,.ilog-btn-save{ background:var(--brand); border-radius:var(--r-pill); }
-.ilog-btn-cancel{ background:var(--bg3); border-radius:var(--r-pill); }
-.ilog-modal-btns button{ border-radius:var(--r-pill); }
-.toast{ background:var(--brand-d); border-radius:var(--r-pill); }
-.toast.err{ background:var(--coral); }
-.sheet,.ilog-modal{ border-radius:28px 28px 0 0; }
-.sheet h2,.ilog-modal h3{ border-radius:28px 28px 0 0; }
-.overlay,.ilog-modal-overlay{ background:rgba(36,57,77,.35); }
-input,select{ border-radius:14px; box-shadow:inset 0 0 0 1.5px var(--line); }
-.cat-select-wrap select:focus{ box-shadow:0 0 0 2px var(--brand-l); }
-.upcoming-banner{ background:linear-gradient(135deg,#4fb4e6,#2b8fca); border-radius:var(--r-card); }
-.ilog-add-btn{ border-color:rgba(49,152,210,.35); color:var(--brand-d); border-radius:var(--r-card); }
-.cal-cell{ border-radius:12px; }
-.cal-cell.selected{ background:var(--brand-xl); }
-.cal-cell.today{ box-shadow:0 0 0 2px var(--brand-l) inset; }
-.cal-dow:first-child,.cal-cell:nth-child(7n+1) .cday{ color:#ee7a92; }
-.cal-dow:last-child,.cal-cell:nth-child(7n) .cday{ color:var(--brand); }
-.cdot-tx{ background:var(--pink); }
-.cdot-bill{ background:var(--brand-l); }
-.spin{ border-color:var(--brand-l); border-top-color:transparent; }
+.stat .l{ font-weight:700; color:#111; }
+.stat .v{ font-weight:900; }
 
+/* --- タブ：黒い帯、選ぶと蛍光イエロー --------------------------------- */
+.tabs{ background:#111 !important; padding:4px; }
+.tabs button{ color:#c9c9c9 !important; font-weight:700; }
+.tabs button.on{ background:var(--yellow) !important; color:#111 !important; font-weight:900 !important; box-shadow:none !important; }
+.seg{ background:#111; }
+.seg button{ color:#c9c9c9; }
+.seg button.on{ background:var(--yellow); color:#111; box-shadow:none; font-weight:900; }
+
+/* --- ボタン ----------------------------------------------------------- */
+.fab{ background:#111; color:var(--yellow); box-shadow:3px 3px 0 var(--yellow), 3px 3px 0 2px #111; }
+.fab.scan{ background:#fff; color:#111; border:2px solid #111; box-shadow:3px 3px 0 #111; }
+.fab.manual{ background:var(--yellow); color:#111; border:2px solid #111; box-shadow:3px 3px 0 #111; }
+.fab .lb{ background:#111; color:var(--yellow); font-weight:800; }
+.submit,.bills-add-btn,.ilog-btn-save{ background:#111; color:var(--yellow); border-radius:var(--r-pill); font-weight:900; border:2px solid #111; }
+.ilog-btn-cancel{ background:#fff; color:#111; border:2px solid #111; border-radius:var(--r-pill); }
+.ilog-modal-btns button{ border-radius:var(--r-pill); }
+.toast{ background:#111; color:var(--yellow); border-radius:var(--r-pill); font-weight:700; }
+.toast.err{ background:var(--coral); color:#fff; }
+
+/* --- シート・入力 ----------------------------------------------------- */
+.sheet,.ilog-modal{ border-radius:28px 28px 0 0; border:2px solid #111; border-bottom:0; background:#fff; }
+.sheet h2,.ilog-modal h3{ border-radius:28px 28px 0 0; background:#111; color:#fff; margin-top:-24px; }
+.sheet h2 .x{ color:var(--yellow); }
+.overlay,.ilog-modal-overlay{ background:rgba(17,17,17,.55); }
+input,select,textarea{ border-radius:14px; box-shadow:none; border:2px solid #111; background:#fff; }
+input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(--yellow); }
+.cat-select-wrap select:focus{ box-shadow:0 0 0 3px var(--yellow); }
+
+/* --- その他 ----------------------------------------------------------- */
+.upcoming-banner{ background:#111; color:#fff; border-radius:var(--r-card); }
+.ilog-add-btn{ border:2px dashed #111; color:#111; border-radius:var(--r-card); background:var(--yellow); font-weight:800; }
+.cal-cell{ border-radius:12px; }
+.cal-cell.selected{ background:var(--yellow); }
+.cal-cell.today{ box-shadow:0 0 0 2px #111 inset; }
+.cal-dow:first-child,.cal-cell:nth-child(7n+1) .cday{ color:#e0334f; }
+.cal-dow:last-child,.cal-cell:nth-child(7n) .cday{ color:#1c6fb5; }
+.cdot-tx{ background:#111; }
+.cdot-bill{ background:var(--yellow); box-shadow:0 0 0 1px #111; }
+.spin{ border-color:#111; border-top-color:transparent; }
+.cbar{ background:#fff; border:2px solid #111; border-radius:99px; overflow:hidden; }
+.cbar i{ border-right:2px solid #111; }
+.payday{ background:var(--yellow); color:#111; border:2px solid #111; font-weight:800; }
