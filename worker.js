@@ -74,15 +74,21 @@ const json = (obj, status = 200) =>
   });
 
 async function notion(env, path, method = "GET", body) {
-  const res = await fetch(`https://api.notion.com/v1/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${env.NOTION_TOKEN}`,
-      "Notion-Version": NOTION_VERSION,
-      "Content-Type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  for (let attempt = 0; attempt < 4; attempt++) {   // Notionの回数制限(429)は少し待ってやり直す（まとめて取り込むと出る）
+    res = await fetch(`https://api.notion.com/v1/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${env.NOTION_TOKEN}`,
+        "Notion-Version": NOTION_VERSION,
+        "Content-Type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status !== 429) break;
+    const wait = Math.min(3000, (Number(res.headers.get("Retry-After")) || 1) * 1000);
+    await new Promise((r) => setTimeout(r, wait));
+  }
   const data = await res.json();
   if (!res.ok) throw new Error(`Notion(${res.status}): ${data.message || "error"}`);
   return data;
@@ -1163,7 +1169,7 @@ function readRow(p) {
 // ---------- 確実なものだけプログラムで決めるルール表（過去の確定済み家計簿から作る） ----------
 const ruleCache = { ts: 0, map: null };
 async function getRules(env) {
-  if (ruleCache.map && Date.now() - ruleCache.ts < 10 * 60 * 1000) return ruleCache.map;
+  if (ruleCache.map && Date.now() - ruleCache.ts < 3 * 60 * 1000) return ruleCache.map;
   const titleProp = await getTitleProp(env, env.DB_TX);
   const dateProp = await findDateProp(env, env.DB_TX);
   const cats = await getCategories(env);
@@ -1181,12 +1187,33 @@ async function getRules(env) {
     const e = (stat[key] ||= { n: 0, cats: {}, subs: {} });
     e.n++; e.cats[cat] = (e.cats[cat] || 0) + 1; e.subs[sub] = (e.subs[sub] || 0) + 1;
   }
+  // 確認画面で確定した行（取引候補）からも覚える。店名は明細の元の表記のまま（半角カナ等でも同じ店と分かる）。
+  //  ・人が決めた／直したもの（判定元=人）は重み3 … 1回で覚える（人の判断を優先）
+  //  ・AIやルールで入れたものは重み1 … 3回同じ結果になったら覚える
+  const user = {};
+  const inboxRows = (await queryAll(env, inboxDb(env), { property: IB.state, select: { equals: "確定" } })).map(readRow);
+  for (const r of inboxRows) {
+    if (!r.store || r.store === PLACEHOLDER || !r.category || r.kind !== "支出") continue;
+    const key = normStore(r.store);
+    if (!key) continue;
+    const w = r.by === "人" ? 3 : 1;
+    const e = (stat[key] ||= { n: 0, cats: {}, subs: {} });
+    e.n += w; e.cats[r.category] = (e.cats[r.category] || 0) + w; e.subs[r.subcategory || ""] = (e.subs[r.subcategory || ""] || 0) + w;
+    if (r.by === "人") { const u = (user[key] ||= { cats: {}, subs: {}, n: 0 }); u.n++; u.cats[r.category] = (u.cats[r.category] || 0) + 1; u.subs[r.subcategory || ""] = (u.subs[r.subcategory || ""] || 0) + 1; }
+  }
   const map = {};
   for (const [k, e] of Object.entries(stat)) {
     const cs = Object.keys(e.cats);
-    if (e.n < 3 || cs.length !== 1) continue;          // 3回以上、かつ常に同じカテゴリのときだけ「確実」
+    if (e.n < 3 || cs.length !== 1) continue;          // 重み3以上、かつ常に同じカテゴリのときだけ「確実」
     const ss = Object.keys(e.subs);
     map[k] = { cat: cs[0], sub: ss.length === 1 ? ss[0] : "", n: e.n };
+  }
+  // 人が決めた分は、AIの結果とぶつかっても人を優先する（人どうしが食い違うときは覚えない）
+  for (const [k, u] of Object.entries(user)) {
+    const cs = Object.keys(u.cats);
+    if (cs.length !== 1) { delete map[k]; continue; }
+    const ss = Object.keys(u.subs);
+    map[k] = { cat: cs[0], sub: ss.length === 1 ? ss[0] : "", n: u.n };
   }
   ruleCache.map = map; ruleCache.ts = Date.now();
   return map;
@@ -1356,7 +1383,7 @@ async function findCandidates(env, o, meta, excludeId) {
       { property: IB.method, select: { equals: meta.method } },
       { property: IB.date, date: { on_or_after: lo } },
       { property: IB.date, date: { on_or_before: hi } },
-      { or: OPEN_STATES.map((s) => ({ property: IB.state, select: { equals: s } })) },
+      { or: [...OPEN_STATES, "対象外"].map((s) => ({ property: IB.state, select: { equals: s } })) },   // 対象外（チャージ等）も含める：あとから届いた速報が別行にならないように
     ] },
   });
   const rows = res.results.filter((p) => p.id !== excludeId).map(readRow);
@@ -1462,6 +1489,17 @@ async function inboxApp(request, env, url) {
     return json({ ok: false, error: "action は merge か separate" }, 400);
   }
   if (path === "/inbox/confirm") return json(await confirmCandidate(env, input));
+  if (path === "/inbox/relabel-ai") {   // AIがまとめて確定した分が「人の判断」として学習されないよう、判定元をAIに付け直す（1回25件まで）
+    const since = String(input.since || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) return json({ ok: false, error: "since（YYYY-MM-DD）が必要です" }, 400);
+    const res = await notion(env, `databases/${dbId}/query`, "POST", { page_size: 25, filter: { and: [
+      { property: IB.state, select: { equals: "確定" } },
+      { property: IB.by, select: { equals: "人" } },
+      { timestamp: "created_time", created_time: { on_or_after: since } },
+    ] } });
+    for (const p of res.results) await notion(env, `pages/${p.id}`, "PATCH", { properties: { [IB.by]: sel("AI") } });
+    return json({ ok: true, relabeled: res.results.length, more: res.has_more });
+  }
   if (path === "/inbox/confirm-rules") {   // ルール一致・確信度「高」の支出を、まとめて確定
     const rows = (await queryAll(env, dbId, { and: [
       { property: IB.state, select: { equals: "未確認" } },
@@ -1501,8 +1539,9 @@ async function confirmCandidate(env, input) {
     const txUrl = `https://www.notion.so/${String(r.id).replace(/-/g, "")}`;
     await notion(env, `pages/${row.id}`, "PATCH", { properties: {
       [IB.tx]: { url: txUrl }, [IB.cat]: rt(f.category), [IB.sub]: rt(f.subcategory || ""),
-      [IB.by]: sel(input.category && input.category !== row.category ? "人" : (row.by || "人")),
+      [IB.by]: sel(input.by === "AI" ? "AI" : (input.category && input.category !== row.category ? "人" : (row.by || "人"))),   // AIが入れるときは by:"AI"（人の判断として学習されないように）
     } });
+    ruleCache.ts = 0;   // 今回の確定をすぐ「覚える」ために、ルール表を作り直させる
     return { ok: true, tx: txUrl };
   } catch (e) {
     await notion(env, `pages/${row.id}`, "PATCH", { properties: { [IB.state]: sel(row.state) } });   // 失敗したら元の状態に戻す
