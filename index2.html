@@ -2048,7 +2048,7 @@ function openIncomeSheet(){
   const kindOf = {}; state.options.categories.forEach(c=> kindOf[c.name] = c.kind);
   const txs = s.transactions.filter(t=> classifyLocal(t.kind || kindOf[t.category] || "", t.category) === "income");
   const total = txs.reduce((a,t)=>a+t.amount,0);
-  $("incomeTitle").innerHTML = state.month + ' の収入 <button class="x" id="incomeClose">✕</button>';
+  $("incomeTitle").innerHTML = state.month + ' の収入と税金 <button class="x" id="incomeClose">✕</button>';
   $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display="none"; };
   let h = '<div class="sub"><span><b>合計</b></span><span class="tabular"><b>'+yen(total)+'</b></span></div>';
   if(!txs.length) h += '<div class="empty">この月の収入はまだ入っていません</div>';
@@ -2058,6 +2058,18 @@ function openIncomeSheet(){
     h += Object.entries(sub).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="sub"><span>'+escH(k||"（カテゴリなし）")+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(0):0)+'%</span></span></div>').join("");
     h += '<div class="txl">' + txs.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
       '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || t.category)+(t.account?' <small style="color:var(--mute)">→ '+escH(t.account)+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
+  }
+  const taxTx = s.transactions.filter(t=> t.category === "税金");
+  const taxTotal = taxTx.reduce((a,t)=>a+t.amount,0);
+  if(txs.length || taxTx.length){
+    h += '<div class="sub" style="margin-top:14px;border-top:1px solid #eef5fa;padding-top:10px"><span><b>税金・社会保険</b></span><span class="tabular"><b>'+yen(taxTotal)+'</b></span></div>';
+    const ts = {};
+    taxTx.forEach(t=>{ const k = t.subcategory || "（サブカテゴリなし）"; ts[k] = (ts[k]||0) + t.amount; });
+    h += Object.entries(ts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="sub"><span>'+escH(k)+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(1):0)+'%</span></span></div>').join("");
+    if(!taxTx.length) h += '<div class="sub"><span style="color:var(--sub)">この月の税金はまだ入っていません</span><span></span></div>';
+    h += '<div class="sub" style="margin-top:8px"><span><b>手取り相当（収入−税金）</b></span><span class="tabular"><b>'+yen(total-taxTotal)+'</b></span></div>'
+      + '<div class="txl">' + taxTx.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
+        '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || "税金")+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
   }
   $("incomeBody").innerHTML = h;
   $("incomeOverlay").style.display = "flex";
