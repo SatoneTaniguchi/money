@@ -79,3 +79,16 @@ input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(
 .tabs{ overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; gap:2px; }
 .tabs::-webkit-scrollbar{ display:none; }
 .tabs button{ flex:0 0 auto !important; padding:7px 12px !important; }
+
+/* --- アイコン（太めの線 + イエローのワンポイント） ------------------- */
+.fab{ display:flex; align-items:center; justify-content:center; }
+.fab svg{ display:block; }
+#fab svg{ stroke:var(--yellow); stroke-width:2.6; }
+.fab.scan svg,.fab.manual svg{ stroke:#111; }
+.tabs button svg{ display:block; margin:0 auto; stroke-width:2.2; }
+.tabs button .ic-svg path[fill],.tabs button .ic-svg circle[fill]{ stroke:currentColor; }
+.tabs button.on svg{ stroke:#111; }
+.tabs button.on svg [fill="var(--yellow,#e6ff3d)"]{ fill:#fff; }
+.pot-ic{ display:inline-flex; width:42px; height:42px; align-items:center; justify-content:center; background:var(--yellow); border:2px solid #111; border-radius:50%; color:#111; }
+.bill-icon{ display:flex; align-items:center; justify-content:center; width:38px !important; height:38px; background:var(--yellow); border:2px solid #111; border-radius:12px; color:#111; }
+.ilog-del{ color:#111; }
