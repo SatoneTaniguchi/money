@@ -327,6 +327,13 @@
       </div>
       <div class="bar"><i id="barfill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="usedpct">0% 使用</span><span id="rempct">100% 残り</span></div>
+      <div class="row" style="margin-top:14px"><span>今月の収入</span><span class="tabular" id="incTotal">¥0</span></div>
+      <div class="mid">
+        <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
+        <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
+      </div>
+      <div class="bar"><i id="incFill" style="width:0%"></i></div>
+      <div class="bar-cap"><span id="incPct">—</span><span id="incRemPct">—</span></div>
     </div>
 
     <div class="stats">
@@ -635,6 +642,22 @@ function renderHero(){
   $("barfill").style.background = s.budgetUsedPct >= 100 ? "var(--over)" : "var(--good)";
   $("usedpct").textContent = s.budgetUsedPct.toFixed(1) + "% 使用";
   $("rempct").textContent = Math.max(0, 100 - s.budgetUsedPct).toFixed(1) + "% 残り";
+  const totalExp = s.variableExpense + s.fixedExpense, incLeft = s.income - totalExp;
+  const incPct = s.income>0 ? totalExp/s.income*100 : 0;
+  $("incTotal").textContent = yen(s.income);
+  $("incUsed").textContent = yen(totalExp);
+  if(s.income>0){
+    $("incRemain").textContent = yen(incLeft);
+    $("incRemain").style.color = incLeft < 0 ? "var(--over)" : "var(--good)";
+    $("incFill").style.width = Math.min(100, Math.max(0, incPct)) + "%";
+    $("incFill").style.background = incPct >= 100 ? "var(--over)" : "var(--good)";
+    $("incPct").textContent = incPct.toFixed(1) + "% 使用";
+    $("incRemPct").textContent = Math.max(0, 100 - incPct).toFixed(1) + "% 残り";
+  }else{
+    $("incRemain").textContent = "—"; $("incRemain").style.color = "";
+    $("incFill").style.width = "0%";
+    $("incPct").textContent = "収入がまだ入っていません"; $("incRemPct").textContent = "";
+  }
   $("s-income").textContent = yen(s.income);
   $("s-var").textContent = yen(s.variableExpense);
   $("s-fix").textContent = yen(s.fixedExpense);
