@@ -65,6 +65,17 @@
   .ccard .share{color:var(--sub);font-size:12px;margin-left:6px}
   .cbar{height:6px;border-radius:99px;background:#e6f1f8;overflow:hidden;margin-top:8px}
   .cbar > i{display:block;height:100%;border-radius:99px}
+  .ccard.tap{cursor:pointer}
+  .ccard .arrow{display:inline-block;margin-left:6px;color:var(--sub);font-size:11px;transition:transform .15s}
+  .ccard.open .arrow{transform:rotate(180deg)}
+  .ccard .detail{display:none;margin-top:12px;border-top:1px dashed #d6e6f0;padding-top:10px}
+  .ccard.open .detail{display:block}
+  .ccard .sub{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
+  .ccard .sub .sa{font-weight:700}
+  .ccard .sub .sh{color:var(--sub);font-size:11px;margin-left:6px;font-weight:400}
+  .ccard .txl{margin-top:8px;border-top:1px solid #eef5fa;padding-top:6px}
+  .ccard .txl div{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--sub);padding:2px 0}
+  .ccard .txl span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ccard .note{font-size:11px;margin-top:4px;color:var(--sub)}
 
   .txrow{background:var(--card);border-radius:16px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
@@ -607,6 +618,26 @@ function renderHero(){
   $("s-fix").textContent = yen(s.fixedExpense);
 }
 
+function escH(x){ return String(x==null?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+// カテゴリをタップしたときに開く中身：サブカテゴリ別の金額と、その月の明細
+function categoryDetailHTML(name, total){
+  const s = state.summary;
+  const kindOf = {};
+  state.options.categories.forEach(c=> kindOf[c.name] = c.kind);
+  const txs = s.transactions.filter(t=>{
+    if(t.category !== name) return false;
+    const b = classifyLocal(t.kind || kindOf[t.category] || "", t.category);
+    return b==="variable" || b==="fixed";
+  });
+  const subs = {};
+  txs.forEach(t=>{ const k = t.subcategory || "（サブカテゴリなし）"; subs[k] = (subs[k]||0) + t.amount; });
+  let h = Object.entries(subs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>
+    '<div class="sub"><span>'+escH(k)+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(0):0)+'%</span></span></div>').join("");
+  h += '<div class="txl">' + txs.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
+    '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || name)+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
+  return h;
+}
+
 function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
@@ -623,11 +654,15 @@ function renderTab(){
     entries.forEach((e,i)=>{
       const color = CAT_COLORS[i % CAT_COLORS.length];
       const share = total>0 ? (e.amount/total*100) : 0;
-      html += '<div class="ccard"><div class="top"><span><span class="dot" style="background:'+color+'"></span>'
-        + e.name + '</span><span class="tabular"><b>'+yen(e.amount)+'</b><span class="share">'+share.toFixed(1)+'%</span></span></div>'
-        + '<div class="cbar"><i style="width:'+share+'%;background:'+color+'"></i></div></div>';
+      html += '<div class="ccard tap" data-cat="'+escH(e.name)+'"><div class="top"><span><span class="dot" style="background:'+color+'"></span>'
+        + escH(e.name) + '</span><span class="tabular"><b>'+yen(e.amount)+'</b><span class="share">'+share.toFixed(1)+'%</span><span class="arrow">▼</span></span></div>'
+        + '<div class="cbar"><i style="width:'+share+'%;background:'+color+'"></i></div>'
+        + '<div class="detail">'+categoryDetailHTML(e.name, e.amount)+'</div></div>';
     });
     c.innerHTML = html;
+    c.querySelectorAll(".ccard.tap").forEach(el=>{
+      el.onclick = ()=> el.classList.toggle("open");
+    });
 
     const ctx = $("donut").getContext("2d");
     donutChart = new Chart(ctx, {
