@@ -183,7 +183,7 @@ async function getCategories(env) {
   for (const p of pages) {
     const name = p.properties[titleProp]?.title?.[0]?.plain_text || "";
     const kind = p.properties[P.kind]?.select?.name || "";
-    const entry = { id: p.id, name, kind };
+    const entry = { id: p.id, name, kind, budget: p.properties["予算"]?.number || 0 };
     byId[p.id] = entry;
     if (name) byName[name] = entry;
   }
@@ -502,6 +502,17 @@ async function getTrend(env, from, to) {
   return { ok: true, from, to, months };
 }
 
+// カテゴリごとの予算（Notion「家計簿-カテゴリー」の「予算」。毎月共通）
+async function setCategoryBudget(env, input) {
+  const cats = await getCategories(env);
+  const cat = cats.byName[normCat(input.name, "").category] || cats.byName[input.name];
+  if (!cat) throw new Error(`カテゴリが見つかりません: ${input.name}`);
+  const v = Math.max(0, Math.round(Number(input.budget) || 0));
+  await notion(env, `pages/${cat.id}`, "PATCH", { properties: { "予算": { number: v } } });
+  cache.cat = null;
+  return { ok: true, name: cat.name, budget: v };
+}
+
 // ---- 目的別貯金（「貯める」画面。Notion の「家計簿-目的別貯金」DB。Muse など他のAIからも Notion で読み書きできる） ----
 const DB_POTS_DEFAULT = "43b61552809a8102820ff76218106ca1";
 const POT_ICONS = ["pig", "plane", "home", "gift", "car", "laptop", "cap", "shield"];
@@ -548,7 +559,7 @@ async function getOptions(env) {
   const accs = await getAccounts(env);
   return {
     ok: true,
-    categories: Object.values(cats.byName).filter((c) => !HIDDEN_CATS.has(c.name)).map((c) => ({ name: c.name, kind: c.kind })),
+    categories: Object.values(cats.byName).filter((c) => !HIDDEN_CATS.has(c.name)).map((c) => ({ name: c.name, kind: c.kind, budget: c.budget || 0 })),
     accounts: Object.values(accs.byName).map((a) => ({ name: a.name, type: a.type, day: a.day || 0 })),
     subcats: SUBCATS,
   };
@@ -1714,6 +1725,7 @@ export default {
         const input = await request.json();
         return json(await deleteTransaction(env, input.id));
       }
+      if (url.pathname === "/category-budget" && request.method === "POST") return json(await setCategoryBudget(env, await request.json()));
       if (url.pathname === "/pots" && request.method === "GET") return json(await getPots(env));
       if (url.pathname === "/pots/save" && request.method === "POST") return json(await savePot(env, await request.json()));
       if (url.pathname === "/pots/delete" && request.method === "POST") return json(await deletePot(env, (await request.json()).id));

@@ -845,6 +845,30 @@ function renderGoalsTab(c){
   })();
 }
 
+
+// ---- カテゴリごとの予算（Notion のカテゴリDBの「予算」。毎月共通） ----
+function catBudget(name){ const c = (state.options.categories||[]).find(x=>x.name===name); return c ? (c.budget||0) : 0; }
+function budgetLineHTML(name, spent){
+  const b = catBudget(name); if(!(b>0)) return "";
+  const pct = Math.min(100, spent/b*100), over = spent > b;
+  return '<div class="bud"><div class="bud-t"><span>予算 '+yen(b)+'</span><span class="tabular" style="color:'+(over?"var(--over)":"var(--green)")+';font-weight:800">'+(over?'超過 '+yen(spent-b):'残り '+yen(b-spent))+'</span></div>'
+    + '<div class="bud-bar"><i style="width:'+pct+'%;background:'+(over?"var(--coral)":"var(--yellow)")+'"></i></div></div>';
+}
+function budgetEditHTML(name){
+  const b = catBudget(name);
+  return '<div class="bud-edit" style="margin-top:10px;padding-top:8px;border-top:1px solid #eee"><div style="font-size:11px;color:var(--sub);margin-bottom:4px">「'+escH(name)+'」の予算（毎月共通・Notionに保存）</div>'
+    + '<input type="number" inputmode="numeric" value="'+(b||"")+'" placeholder="例 15000" style="width:60%;padding:6px 10px"> <button class="bud-save" data-cat="'+escH(name)+'" style="border:2px solid #111;border-radius:99px;background:#111;color:var(--yellow);padding:6px 14px;font-weight:800">保存</button></div>';
+}
+async function saveCategoryBudget(name, v){
+  try{
+    const r = await fetch(API + "/category-budget", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ name, budget:Number(v)||0 }) });
+    const d = await r.json(); if(!d.ok) throw new Error(d.error||"error");
+    const c = state.options.categories.find(x=>x.name===name); if(c) c.budget = d.budget;
+    lsSet("options", state.options);
+    toast("予算を保存しました"); renderTab();
+  }catch(e){ toast("予算の保存に失敗: "+e.message, true); }
+}
+
 function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
@@ -865,12 +889,14 @@ function renderTab(){
       html += '<div class="ccard tap" data-cat="'+escH(e.name)+'"><div class="top"><span><span class="dot" style="background:'+color+'"></span>'
         + escH(e.name) + '</span><span class="tabular"><b>'+yen(e.amount)+'</b><span class="share">'+share.toFixed(1)+'%</span><span class="arrow">▼</span></span></div>'
         + '<div class="cbar"><i style="width:'+share+'%;background:'+color+'"></i></div>'
-        + '<div class="detail">'+categoryDetailHTML(e.name, e.amount)+'</div></div>';
+        + budgetLineHTML(e.name, e.amount)
+        + '<div class="detail">'+categoryDetailHTML(e.name, e.amount)+budgetEditHTML(e.name)+'</div></div>';
     });
     c.innerHTML = html;
     c.querySelectorAll(".ccard.tap").forEach(el=>{
-      el.onclick = ()=> el.classList.toggle("open");
+      el.onclick = (e)=>{ if(e.target.closest(".bud-edit")) return; el.classList.toggle("open"); };
     });
+    c.querySelectorAll(".bud-save").forEach(b=> b.onclick = (e)=>{ e.stopPropagation(); saveCategoryBudget(b.dataset.cat, b.parentElement.querySelector("input").value); });
 
     const ctx = $("donut").getContext("2d");
     donutChart = new Chart(ctx, {
@@ -1742,6 +1768,7 @@ let lastScanFileCount = 0;  // 直近スキャンのファイル数（メモ用�
 function getIlogEntries(){ return ilogCache || []; }
 
 async function loadIlog(force){
+  return;   // 取込記録は廃止
   if(ilogCache && !force) return ilogCache;
   await migrateIlogOnce();
   try{
@@ -1759,6 +1786,7 @@ async function loadIlog(force){
 
 // 旧localStorageの記録を一度だけNotionへ移行（非破壊・フラグでガード）
 async function migrateIlogOnce(){
+  return;   // 取込記録は廃止
   if(localStorage.getItem('moneylog_ilog_migrated')) return;
   let old = [];
   try{ old = JSON.parse(localStorage.getItem('moneylog_importlog')||'[]'); }catch(e){ old = []; }
@@ -1790,6 +1818,7 @@ function autoAddIlogFromScan(rows, files){
 
 // submitScan完了後、取り込んだ取引でNotionに記録を作成（成功分を明細に、失敗理由はメモに）
 async function finalizeIlogFromScan(selected, added, result){
+  return;   // 取込記録は廃止（記録タブごと無くした）
   selected = selected || []; added = added || []; result = result || {};
   const ngN = result.ng || 0;
   const errs = result.errors || [];

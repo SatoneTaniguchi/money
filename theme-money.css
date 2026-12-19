@@ -98,3 +98,9 @@ input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(
 .acc-sec{ display:flex; justify-content:space-between; margin:16px 4px 6px; font-size:12px; font-weight:900; color:#111; letter-spacing:.5px; }
 .acc-total{ background:#111; color:#fff; border-radius:22px; padding:14px 18px; margin:6px 0 4px; box-shadow:3px 3px 0 var(--yellow); }
 .acc-total .l{ font-size:12px; opacity:.8; } .acc-total .v{ font-size:30px; font-weight:900; color:var(--yellow); }
+
+/* --- カテゴリごとの予算 ---------------------------------------------- */
+.bud{ margin-top:8px; }
+.bud-t{ display:flex; justify-content:space-between; font-size:11.5px; font-weight:700; margin-bottom:3px; }
+.bud-bar{ height:10px; border:2px solid #111; border-radius:99px; overflow:hidden; background:#fff; }
+.bud-bar i{ display:block; height:100%; border-right:2px solid #111; }
