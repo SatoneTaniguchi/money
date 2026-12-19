@@ -887,13 +887,7 @@ function renderTab(){
   }
 
   else if(state.tab === "account"){
-    const entries = Object.entries(s.byAccount);
-    if(!entries.length){ c.innerHTML = '<div class="empty">この月の口座データはありません</div>'; return; }
-    c.innerHTML = entries.map(([name,v])=>
-      '<div class="txrow"><div class="m">'+name+'</div><div style="text-align:right" class="tabular">'
-      + '<div style="color:var(--red);font-size:14px">支出 '+yen(v.out)+'</div>'
-      + (v.in>0 ? '<div style="color:var(--green);font-size:11px">収入 '+yen(v.in)+'</div>' : '')
-      + '</div></div>').join("");
+    renderAccountTab(c);
   }
 
   else if(state.tab === "balance"){
@@ -911,35 +905,90 @@ function renderTab(){
   }
 }
 
-// 口座残高（全期間・タイプ別にグループ表示）
+// 口座のアイコン（バッジ）：銀行は黄色の丸＋頭文字、カードは白、QR・電子決済は黒
+const ACC_MARK = { "東京スター銀行":"東", "楽天銀行":"楽", "福岡銀行":"福", "西日本シティ銀行":"西", "楽天証券":"証", "PayPay":"P", "楽天ペイ":"R", "Suica":"S", "現金":"¥", "持ち株会用口座":"持" };
+function accMark(name){ return ACC_MARK[name] || String(name||"?").replace(/カード|銀行/g,"").charAt(0) || "?"; }
+function accBadge(name, type){
+  const isBank = type === "銀行" || type === "証券口座", isCard = type === "カード系列";
+  const bg = isBank ? "var(--yellow)" : isCard ? "#fff" : "#111", fg = isBank || isCard ? "#111" : "var(--yellow)";
+  const inner = isCard ? ic("card", 20) : '<span style="font-weight:900;font-size:17px">'+escH(accMark(name))+'</span>';
+  return '<span class="acc-badge" style="background:'+bg+';color:'+fg+'">'+inner+'</span>';
+}
+let accBalCache = null;
+async function fetchBalances(){
+  try{ const r = await fetch(API + "/balances?t=" + Date.now()); const d = await r.json(); if(d.ok){ accBalCache = d.balances; lsSet("balances", d.balances); } }catch(e){}
+  return accBalCache || lsGet("balances") || {};
+}
+function accTypeMap(){ const m = {}; (state.options.accounts||[]).forEach(a=> m[a.name] = a.type || "その他"); return m; }
+function groupByType(names, typeOf){
+  const groups = {};
+  names.forEach(n=>{ const t = typeOf[n] || "その他"; (groups[t] = groups[t] || []).push(n); });
+  const order = [...TYPE_ORDER.filter(t=>groups[t]), ...Object.keys(groups).filter(t=>!TYPE_ORDER.includes(t))];
+  return { groups, order };
+}
+const TYPE_LABEL = { "銀行":"銀行", "カード系列":"クレジットカード", "証券口座":"証券", "電子決済":"QR・電子マネー", "現金":"現金", "非通常用途":"その他", "その他":"その他" };
+
+// 口座タブ：この月の動きを、銀行 / カード / QR などに分けて表示（銀行だけ、現在の残高も出す）
+async function renderAccountTab(c){
+  const s = state.summary, month = state.month, typeOf = accTypeMap();
+  const entries = Object.entries(s.byAccount);
+  if(!entries.length){ c.innerHTML = '<div class="empty">この月の口座データはありません</div>'; return; }
+  const draw = (bal)=>{
+    if(state.tab !== "account" || state.month !== month) return;
+    const { groups, order } = groupByType(entries.map(e=>e[0]), typeOf);
+    let h = "";
+    order.forEach(t=>{
+      h += '<div class="acc-sec">'+escH(TYPE_LABEL[t]||t)+'</div>';
+      groups[t].sort((x,y)=>(s.byAccount[y].out+s.byAccount[y].in)-(s.byAccount[x].out+s.byAccount[x].in)).forEach(name=>{
+        const v = s.byAccount[name], showBal = (t === "銀行" || t === "証券口座" || t === "電子決済" || t === "現金") && bal && bal[name];
+        h += '<div class="txrow">'+accBadge(name,t)+'<div class="m" style="flex:1;min-width:0">'+escH(name)
+          + (showBal ? '<div class="s" style="margin-top:2px">残高 <b class="tabular">'+yen(bal[name].balance)+'</b></div>' : '')
+          + '</div><div style="text-align:right" class="tabular">'
+          + (v.out>0 ? '<div style="color:var(--red);font-size:14px;font-weight:700">支出 '+yen(v.out)+'</div>' : '')
+          + (v.in>0 ? '<div style="color:var(--green);font-size:12px;font-weight:700">収入 '+yen(v.in)+'</div>' : '')
+          + '</div></div>';
+      });
+    });
+    c.innerHTML = h;
+  };
+  draw(accBalCache || lsGet("balances"));
+  const b = await fetchBalances(); draw(b);
+}
+
+// 口座残高（銀行・証券・QR・現金。カードの残高は出さない）
 async function renderBalances(c){
-  c.innerHTML = '<div class="loading"><span class="spin"></span>残高を計算中…</div>';
+  const cached = accBalCache || lsGet("balances");
+  if(!cached) c.innerHTML = '<div class="loading"><span class="spin"></span>残高を計算中…</div>';
+  const typeOf = accTypeMap();
+  const draw = (balances)=>{
+    if(state.tab !== "balance") return;
+    const rows = {};
+    Object.entries(balances).forEach(([name,v])=>{
+      const t = v.type || typeOf[name] || "その他";
+      if(t === "カード系列") return;   // カードに残高は不要
+      (rows[t] = rows[t] || []).push({ name, balance: v.balance });
+    });
+    const order = [...TYPE_ORDER.filter(t=>rows[t]), ...Object.keys(rows).filter(t=>!TYPE_ORDER.includes(t))];
+    const total = order.reduce((a,t)=> a + rows[t].reduce((x,y)=>x+y.balance,0), 0);
+    let h = '<div class="acc-total"><div class="l">口座の残高の合計</div><div class="v tabular">'+yen(total)+'</div></div>';
+    order.forEach(t=>{
+      const sum = rows[t].reduce((a,b)=>a+b.balance,0);
+      h += '<div class="acc-sec"><span>'+escH(TYPE_LABEL[t]||t)+'</span><span class="tabular">'+yen(sum)+'</span></div>';
+      rows[t].sort((a,b)=>b.balance-a.balance).forEach(a=>{
+        h += '<div class="txrow">'+accBadge(a.name,t)+'<div class="m" style="flex:1">'+escH(a.name)+'</div>'
+          + '<div class="a tabular" style="color:'+(a.balance<0?"var(--red)":"var(--ink)")+';font-weight:800">'+yen(a.balance)+'</div></div>';
+      });
+    });
+    c.innerHTML = h || '<div class="empty">口座がありません</div>';
+  };
+  if(cached) draw(cached);
   try{
     const r = await fetch(API + "/balances?t=" + Date.now());
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || "balances error");
-    const typeOf = {}; state.options.accounts.forEach(a=> typeOf[a.name]=a.type||"その他");
-    // タイプ別にまとめる
-    const groups = {};
-    Object.entries(d.balances).forEach(([name,v])=>{
-      const t = v.type || typeOf[name] || "その他";
-      (groups[t]=groups[t]||[]).push({name, balance:v.balance});
-    });
-    const order = [...TYPE_ORDER.filter(t=>groups[t]), ...Object.keys(groups).filter(t=>!TYPE_ORDER.includes(t))];
-    let html = "";
-    order.forEach(t=>{
-      const sum = groups[t].reduce((a,b)=>a+b.balance,0);
-      html += '<div style="margin:8px 4px 4px;font-size:12px;color:var(--sub);display:flex;justify-content:space-between">'
-        + '<span>'+t+'</span><span class="tabular">'+yen(sum)+'</span></div>';
-      groups[t].sort((a,b)=>b.balance-a.balance).forEach(a=>{
-        const neg = a.balance < 0;
-        html += '<div class="txrow"><div class="m">'+a.name+'</div>'
-          + '<div class="a tabular" style="color:'+(neg?"var(--red)":"var(--ink)")+'">'+yen(a.balance)+'</div></div>';
-      });
-    });
-    c.innerHTML = html || '<div class="empty">口座がありません</div>';
+    accBalCache = d.balances; lsSet("balances", d.balances); draw(d.balances);
   }catch(e){
-    c.innerHTML = '<div class="empty">残高の取得に失敗しました<br>'+e.message+'</div>';
+    if(!cached) c.innerHTML = '<div class="empty">残高の取得に失敗しました<br>'+escH(e.message)+'</div>';
   }
 }
 
