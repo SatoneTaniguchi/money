@@ -454,6 +454,19 @@ async function updateTransaction(env, input) {
   return { ok: true, id: input.id, month: monthStr };
 }
 
+// カテゴリとサブカテゴリだけを付け直す（日付・金額・口座・メモ・月は触らない）。古い月のページが無くても使える
+async function recategorizeTransaction(env, input) {
+  if (!input.id) throw new Error("id が必要です");
+  const n = normCat(input.category, input.subcategory);
+  const cats = await getCategories(env);
+  const cat = cats.byName[n.category];
+  if (!cat) throw new Error(`カテゴリが見つかりません: ${n.category}`);
+  const props = { [P.category]: { relation: [{ id: cat.id }] }, [P.subcat]: { select: null } };
+  if (n.subcategory && (SUBCATS[cat.name] || []).includes(n.subcategory)) props[P.subcat] = { select: { name: n.subcategory } };
+  await notion(env, `pages/${input.id}`, "PATCH", { properties: props });
+  return { ok: true, id: input.id, category: cat.name, subcategory: n.subcategory };
+}
+
 async function getOptions(env) {
   const cats = await getCategories(env);
   const accs = await getAccounts(env);
@@ -1624,6 +1637,9 @@ export default {
       if (url.pathname === "/delete" && request.method === "POST") {
         const input = await request.json();
         return json(await deleteTransaction(env, input.id));
+      }
+      if (url.pathname === "/recategorize" && request.method === "POST") {
+        return json(await recategorizeTransaction(env, await request.json()));
       }
       if (url.pathname === "/update" && request.method === "POST") {
         const input = await request.json();
