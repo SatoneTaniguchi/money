@@ -1111,6 +1111,9 @@ const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セ
 const INVEST_RE = /楽天証券|ラクテンショウケン/;
 const SUICA_RE = /Suica|スイカ|JR東日本|ＪＲ東日本/i;
 
+// 買うものによってカテゴリが変わる店（何でも売っている店）。ルールで自動決定せず、いつも人に残す。normStore済みの文字列に当てる
+const MIXED_STORE_RE = /ハンズ|ロフト|ドンキ|ドンキホーテ|イオン|無印|ダイソー|キャンドゥ|セリア|ヨドバシ|ビックカメラ|amazon|アマゾン|楽天市場|楽天ブックス|yahoo|ヤフー|メルカリ|スギ薬局|サンドラッグ|マツモトキヨシ|ウエルシア|ココカラ|ツルハ|ドラッグ|ホームセンター|ニトリ|イトーヨーカドー|ヨーカドー|西友/;
+
 function normStore(s) {
   return (s || "").normalize("NFKC").toLowerCase().replace(/[\s・\-_()\[\]【】「」*＊.,、。]/g, "");
 }
@@ -1208,13 +1211,15 @@ async function getRules(env) {
     const ss = Object.keys(e.subs);
     map[k] = { cat: cs[0], sub: ss.length === 1 ? ss[0] : "", n: e.n };
   }
-  // 人が決めた分は、AIの結果とぶつかっても人を優先する（人どうしが食い違うときは覚えない）
+  // 人が決めた分は1回で覚える。ただし、同じ店で結果がばらつくもの（東急ハンズのように美容品の日も雑貨の日もある店）は
+  // 覚えず、毎回人に残す。人どうし・人とAIで食い違っていたら「ばらつく店」とみなして覚えない。
   for (const [k, u] of Object.entries(user)) {
-    const cs = Object.keys(u.cats);
-    if (cs.length !== 1) { delete map[k]; continue; }
+    const all = Object.keys(stat[k]?.cats || {});
+    if (Object.keys(u.cats).length !== 1 || all.length !== 1) { delete map[k]; continue; }
     const ss = Object.keys(u.subs);
-    map[k] = { cat: cs[0], sub: ss.length === 1 ? ss[0] : "", n: u.n };
+    map[k] = { cat: all[0], sub: ss.length === 1 ? ss[0] : "", n: u.n };
   }
+  for (const k of Object.keys(map)) if (MIXED_STORE_RE.test(k)) delete map[k];   // 何でも売っている店は、いつも人に残す
   ruleCache.map = map; ruleCache.ts = Date.now();
   return map;
 }
