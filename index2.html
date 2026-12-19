@@ -327,7 +327,7 @@
       </div>
       <div class="bar"><i id="barfill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="usedpct">0% 使用</span><span id="rempct">100% 残り</span></div>
-      <div class="row" style="margin-top:14px"><span>今月の収入</span><span class="tabular" id="incTotal">¥0</span></div>
+      <div class="row" style="margin-top:14px"><span>今月の収入 <span style="opacity:.55;font-size:11px">内訳 ›</span></span><span class="tabular" id="incTotal">¥0</span></div>
       <div class="mid">
         <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
         <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
@@ -427,6 +427,13 @@
 </div>
 
 <!-- 今月の予算 編集シート（月ページの「予算」に保存） -->
+<div class="overlay" id="incomeOverlay" style="display:none">
+  <div class="sheet">
+    <h2 id="incomeTitle">収入の内訳 <button class="x" id="incomeClose">✕</button></h2>
+    <div id="incomeBody"></div>
+  </div>
+</div>
+
 <div class="overlay" id="budgetOverlay" style="display:none">
   <div class="sheet" onclick="event.stopPropagation()">
     <h2 id="budgetTitle">今月の予算 <button class="x" id="budgetClose">✕</button></h2>
@@ -2036,6 +2043,30 @@ async function submitBudget(){
     await loadSummary();
   }
 }
+function openIncomeSheet(){
+  const s = state.summary; if(!s) return;
+  const kindOf = {}; state.options.categories.forEach(c=> kindOf[c.name] = c.kind);
+  const txs = s.transactions.filter(t=> classifyLocal(t.kind || kindOf[t.category] || "", t.category) === "income");
+  const total = txs.reduce((a,t)=>a+t.amount,0);
+  $("incomeTitle").innerHTML = state.month + ' の収入 <button class="x" id="incomeClose">✕</button>';
+  $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display="none"; };
+  let h = '<div class="sub"><span><b>合計</b></span><span class="tabular"><b>'+yen(total)+'</b></span></div>';
+  if(!txs.length) h += '<div class="empty">この月の収入はまだ入っていません</div>';
+  else{
+    const sub = {};
+    txs.forEach(t=>{ const k = (t.category||"") + (t.subcategory ? "／"+t.subcategory : ""); sub[k] = (sub[k]||0) + t.amount; });
+    h += Object.entries(sub).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="sub"><span>'+escH(k||"（カテゴリなし）")+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(0):0)+'%</span></span></div>').join("");
+    h += '<div class="txl">' + txs.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
+      '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || t.category)+(t.account?' <small style="color:var(--mute)">→ '+escH(t.account)+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
+  }
+  $("incomeBody").innerHTML = h;
+  $("incomeOverlay").style.display = "flex";
+}
+$("incomeOverlay").onclick = (e)=>{ if(e.target.id==="incomeOverlay") $("incomeOverlay").style.display="none"; };
+$("incTotal").parentElement.style.cursor = "pointer";
+$("incTotal").parentElement.onclick = openIncomeSheet;
+$("s-income").closest(".stat").style.cursor = "pointer";
+$("s-income").closest(".stat").onclick = openIncomeSheet;
 $("budgetOverlay").onclick = ()=>{ $("budgetOverlay").style.display="none"; };
 $("budgetSubmit").onclick = submitBudget;
 $("budget").style.cursor = "pointer";
