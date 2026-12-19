@@ -130,11 +130,18 @@
   .loading{text-align:center;color:var(--sub);font-size:13px;padding:24px}
   .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--sub);border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-3px;margin-right:6px}
 
+  /* ＋を押すと出るメニュー */
+  .fab.scan,.fab.manual{opacity:0;pointer-events:none;transform:translateY(20px) scale(.6);transition:opacity .18s,transform .18s}
+  body.fabopen .fab.scan,body.fabopen .fab.manual{opacity:1;pointer-events:auto;transform:none}
+  .fab.manual{bottom:146px;width:48px;height:48px;font-size:20px;background:var(--brand,#3198d2)}
+  .fab .lb{position:absolute;right:58px;white-space:nowrap;background:#24394d;color:#fff;font-size:12px;border-radius:10px;padding:4px 9px}
+  #fab{transition:transform .2s}body.fabopen #fab{transform:rotate(45deg)}
   /* スキャン（スクショ/PDF読込） */
   .fab.scan{bottom:90px;width:48px;height:48px;font-size:20px;background:var(--green);
     box-shadow:0 6px 16px rgba(63,125,92,.4)}
   .fab.scan:active{transform:translateX(calc(220px - 50% - 8px)) scale(.94)}
   @media(max-width:456px){
+    .fab.manual{left:auto;right:28px;bottom:146px}
     .fab.scan{left:auto;right:28px;bottom:90px;transform:none}
     .fab.scan:active{transform:scale(.94)}
   }
@@ -387,7 +394,8 @@
   </div>
 </div>
 
-<button class="fab scan" id="scanFab" title="スクショ/PDFから読込">📷</button>
+<button class="fab manual" id="manualFab" title="手入力">✎<span class="lb">手入力</span></button>
+<button class="fab scan" id="scanFab" title="スクショ/PDFから読込">📷<span class="lb">スクショ・PDF</span></button>
 <button class="fab" id="fab">＋</button>
 <input type="file" id="scanInput" accept="image/*,application/pdf" multiple style="display:none" />
 <div id="toast" class="toast"></div>
@@ -753,22 +761,37 @@ function renderGoalsTab(c){
   const pots = getPots(), s = state.summary;
   const saved = pots.reduce((a,p)=>a+(p.saved||0),0), target = pots.reduce((a,p)=>a+(p.target||0),0);
   const net = s ? s.income - s.variableExpense - s.fixedExpense : 0;
-  let h = '<style>.pt-hero{background:#24394d;color:#fff;border-radius:22px;padding:18px;margin:10px 0}.pt-hero .l{font-size:12px;opacity:.7}.pt-hero .v{font-size:30px;font-weight:800;letter-spacing:.5px;margin:2px 0 10px}'
-   + '.pt-hero .m{display:flex;justify-content:space-between;font-size:12px;border-top:1px solid rgba(255,255,255,.18);padding-top:8px;opacity:.9}.pt-hero b{color:#f2f26b}'
-   + '.pt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pt{background:var(--paper,#fff);border:2px solid #24394d;border-radius:18px;padding:12px;position:relative}'
-   + '.pt .ic{font-size:22px}.pt .nm{font-weight:700;font-size:13px;margin:2px 0}.pt .sv{font-weight:800;font-size:17px}.pt .tg{font-size:11px;color:var(--mute,#8aa)}.pt .rg{position:absolute;right:8px;top:8px}'
-   + '.pt-btns{display:flex;gap:6px;margin-top:8px}.pt-btns button{flex:1;border:0;border-radius:10px;padding:6px;font-size:12px;background:#24394d;color:#fff}.pt-btns button.g{background:#e8f2f9;color:#24394d}'
-   + '.pt-add{border:2px dashed #9dc9e6;border-radius:18px;display:flex;align-items:center;justify-content:center;min-height:130px;color:#3198d2;font-weight:700;background:none}</style>';
-  h += '<div class="pt-hero"><div class="l">目的別に貯めた合計</div><div class="v tabular">'+yen(saved)+'</div>'
-     + '<div class="m"><span>目標の合計 '+yen(target)+'</span><span>'+(target>0?'達成 <b>'+Math.round(saved/target*100)+'%</b>':'まだ目標がありません')+'</span></div>'
-     + (s ? '<div class="m" style="margin-top:6px"><span>'+state.month+' の収入−支出</span><span><b>'+(s.income>0?yen(net):'—')+'</b></span></div>' : '') + '</div>';
-  h += '<div class="pt-grid">' + pots.map((p,i)=>{
-    const pct = p.target>0 ? p.saved/p.target*100 : 0, col = POT_COLORS[i % POT_COLORS.length];
-    return '<div class="pt"><div class="rg">'+ringSVG(pct,col,54)+'</div><div class="ic">'+escH(p.icon||"🐷")+'</div><div class="nm">'+escH(p.name)+'</div>'
+  const Y = "#e6ff3d", K = "#111";
+  const pig = '<svg viewBox="0 0 220 130" width="100%" height="120" fill="none" stroke="'+K+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'
+    + '<ellipse cx="105" cy="72" rx="68" ry="44" fill="#fff"/><path d="M62 38 L56 18 L82 32" fill="#fff"/><path d="M150 52 q22 -6 30 6 q4 14 -10 18"/>'
+    + '<circle cx="152" cy="62" r="4" fill="'+K+'"/><path d="M168 84 q14 4 18 -4"/><rect x="60" y="106" width="16" height="18" rx="5" fill="#fff"/><rect x="118" y="106" width="16" height="18" rx="5" fill="#fff"/>'
+    + '<path d="M82 34 h40" stroke-width="5"/><circle cx="170" cy="30" r="14" fill="'+Y+'"/><path d="M170 24 v12 M165 30 h10" stroke-width="2.5"/>'
+    + '<path d="M36 70 q-14 -4 -12 -18"/><path d="M20 120 h180" stroke-dasharray="2 8"/></svg>';
+  let h = '<style>'
+   + '.pt-top{background:'+K+';color:#fff;border-radius:28px 28px 0 0;padding:22px 20px 18px;margin:10px 0 0}.pt-top .s{font-size:13px;font-weight:700;opacity:.9}'
+   + '.pt-top .t{font-size:30px;line-height:1.25;font-weight:900;letter-spacing:.5px;margin-top:4px}.pt-top .t em{font-style:normal;color:'+Y+'}'
+   + '.pt-body{background:#fff;border:2px solid '+K+';border-top:0;border-radius:0 0 28px 28px;padding:14px 16px 18px;margin-bottom:16px}'
+   + '.pt-sum .l{font-size:12px;font-weight:700}.pt-sum .v{font-size:38px;font-weight:900;letter-spacing:-.5px;line-height:1.15}'
+   + '.pt-chip{display:inline-block;border:2px solid '+K+';border-radius:99px;font-size:11px;font-weight:800;padding:2px 10px;margin-right:6px}.pt-chip.y{background:'+Y+'}'
+   + '.pt-sec{font-size:13px;font-weight:900;margin:18px 2px 8px;display:flex;justify-content:space-between;align-items:baseline}.pt-sec span{font-size:11px;font-weight:600;color:#6b7c8c}'
+   + '.pt-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pt{background:#fff;border:2.5px solid '+K+';border-radius:20px;padding:12px;position:relative;box-shadow:4px 4px 0 '+K+'}'
+   + '.pt .ic{font-size:24px}.pt .nm{font-weight:800;font-size:13px;margin:2px 0 6px}.pt .sv{font-weight:900;font-size:20px;letter-spacing:-.3px}.pt .tg{font-size:10.5px;color:#55687a;margin-top:1px}'
+   + '.pt .pg{height:10px;border:2px solid '+K+';border-radius:99px;margin-top:8px;overflow:hidden;background:#fff}.pt .pg i{display:block;height:100%;background:'+Y+';border-right:2px solid '+K+'}'
+   + '.pt-btns{display:flex;gap:6px;margin-top:10px}.pt-btns button{flex:1;border:2px solid '+K+';border-radius:99px;padding:5px 0;font-size:11.5px;font-weight:800;background:'+K+';color:#fff}.pt-btns button.g{background:#fff;color:'+K+'}'
+   + '.pt-add{border:2.5px dashed '+K+';border-radius:20px;display:flex;align-items:center;justify-content:center;min-height:150px;color:'+K+';font-weight:900;background:'+Y+'}'
+   + '.pt-note{font-size:11px;color:#6b7c8c;margin-top:12px}</style>';
+  h += '<div class="pt-top"><div class="s">お金を目的別に分けよう</div><div class="t">貯蓄・目標<br><em>目的別にたのしく貯める</em></div></div>'
+     + '<div class="pt-body"><div class="pt-sum"><div class="l">目的別に貯めた合計</div><div class="v tabular">'+yen(saved)+'</div>'
+     + '<div style="margin-top:6px"><span class="pt-chip y">'+(target>0?'達成 '+Math.round(saved/target*100)+'%':'目標を作ろう')+'</span><span class="pt-chip">目標 '+yen(target)+'</span>'
+     + (s && s.income>0 ? '<span class="pt-chip">'+state.month+' 収支 '+yen(net)+'</span>' : '') + '</div></div>'+pig+'</div>';
+  h += '<div class="pt-sec">目的ごとの貯金<span>タップして金額を入れる</span></div><div class="pt-grid">' + pots.map((p,i)=>{
+    const pct = p.target>0 ? Math.min(100, p.saved/p.target*100) : 0;
+    return '<div class="pt"><div class="ic">'+escH(p.icon||"🐷")+'</div><div class="nm">'+escH(p.name)+'</div>'
       + '<div class="sv tabular">'+yen(p.saved)+'</div><div class="tg tabular">目標 '+yen(p.target)+(p.target>p.saved?'・あと '+yen(p.target-p.saved):'・達成🎉')+'</div>'
+      + '<div class="pg"><i style="width:'+pct+'%"></i></div>'
       + '<div class="pt-btns"><button data-pot="'+i+'" data-op="add">＋入れる</button><button class="g" data-pot="'+i+'" data-op="edit">編集</button></div></div>';
   }).join("") + '<button class="pt-add" id="potNew">＋ 目的を作る</button></div>'
-   + '<div class="an-foot" style="font-size:11px;color:var(--mute,#8aa);margin-top:10px">この画面の金額は、この端末に保存されます（家計簿の収支には影響しません）。実際に貯金へ移した額を、ここで目的ごとに振り分けて管理します。</div>';
+   + '<div class="pt-note">この画面の金額は、この端末に保存されます（家計簿の収支には影響しません）。実際に貯金へ移した額を、目的ごとに振り分けて管理します。</div>';
   c.innerHTML = h;
   const save = (arr)=>{ lsSet("pots", arr); renderGoalsTab(c); };
   const ask = (msg, def)=>{ const v = prompt(msg, def==null?"":def); return v; };
@@ -1229,7 +1252,10 @@ document.querySelectorAll(".tabs button").forEach(b=>{
     b.classList.add("on"); state.tab = b.dataset.tab; if(state.tab==="calendar") syncCalToMonth(); renderTab();
   };
 });
-$("fab").onclick = openSheet;
+function closeFabMenu(){ document.body.classList.remove("fabopen"); }
+$("fab").onclick = ()=> document.body.classList.toggle("fabopen");
+$("manualFab").onclick = ()=>{ closeFabMenu(); openSheet(); };
+document.addEventListener("click", (e)=>{ if(!e.target.closest(".fab")) closeFabMenu(); });
 $("sheetClose").onclick = closeSheet;
 $("overlay").onclick = closeSheet;
 $("submitBtn").onclick = submitTx;
@@ -1616,7 +1642,7 @@ function bindReviewClose(){ $("reviewClose").onclick = closeReview; }
 function closeReview(){ scanRows = []; $("reviewOverlay").style.display = "none"; }
 
 // ---- スキャンのイベント ----
-$("scanFab").onclick = ()=> $("scanInput").click();
+$("scanFab").onclick = ()=>{ closeFabMenu(); $("scanInput").click(); };
 $("scanInput").onchange = (e)=>{ startScan(e.target.files); e.target.value = ""; };
 $("reviewClose").onclick = closeReview;
 $("reviewOverlay").onclick = closeReview;
