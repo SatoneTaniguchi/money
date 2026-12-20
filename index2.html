@@ -898,7 +898,7 @@ function catBudget(name){ const c = (state.options.categories||[]).find(x=>x.nam
 function budgetLineHTML(name, spent){
   const b = catBudget(name); if(!(b>0)) return "";
   const pct = Math.min(100, spent/b*100), over = spent > b;
-  return '<div class="bud"><div class="bud-t"><span>予算 '+yen(b)+'</span><span class="tabular" style="color:'+(over?"var(--over)":"var(--green)")+';font-weight:800">'+(over?'超過 '+yen(spent-b):'残り '+yen(b-spent))+'</span></div>'
+  return '<div class="bud"><div class="bud-t"><span>予算 '+yen(b)+' <span style="font-weight:600;color:var(--sub)">（使用 '+Math.round(spent/b*100)+'%）</span></span><span class="tabular" style="color:'+(over?"var(--over)":"var(--green)")+';font-weight:800">'+(over?'超過 '+yen(spent-b):'残り '+yen(b-spent))+'</span></div>'
     + '<div class="bud-bar"><i style="width:'+pct+'%;background:'+(over?"var(--coral)":"var(--yellow)")+'"></i></div></div>';
 }
 function budgetEditHTML(name){
@@ -934,7 +934,7 @@ function renderTab(){
       const color = CAT_COLORS[i % CAT_COLORS.length];
       const share = total>0 ? (e.amount/total*100) : 0;
       html += '<div class="ccard tap" data-cat="'+escH(e.name)+'"><div class="top"><span><span class="dot" style="background:'+color+'"></span>'
-        + escH(e.name) + '</span><span class="tabular"><b>'+yen(e.amount)+'</b><span class="share">'+share.toFixed(1)+'%</span><span class="arrow">▼</span></span></div>'
+        + escH(e.name) + '</span><span class="tabular"><b>'+yen(e.amount)+'</b><span class="share">支出の'+share.toFixed(1)+'%</span><span class="arrow">▼</span></span></div>'
         + '<div class="cbar"><i style="width:'+share+'%;background:'+color+'"></i></div>'
         + budgetLineHTML(e.name, e.amount)
         + '<div class="detail">'+categoryDetailHTML(e.name, e.amount)+budgetEditHTML(e.name)+'</div></div>';
