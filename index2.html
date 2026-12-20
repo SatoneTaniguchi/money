@@ -44,6 +44,7 @@
   .hero .used{font-size:12px;color:rgba(255,255,255,.7)}
   .hero .used-v{font-size:30px;font-weight:700;margin-top:2px}
   .hero .ded{font-size:12px;line-height:1.6;color:rgba(255,255,255,.78);margin:8px 0 10px;cursor:pointer}
+  .hero #incSplit{margin:4px 0 6px}
   .hero .ded b{color:#e6ff3d;font-weight:800}
   .hero .ded .dn{display:block;opacity:.7;font-size:11px}
   .hero .rem{font-size:12px;color:rgba(255,255,255,.7);text-align:right}
@@ -338,6 +339,7 @@
       <div class="bar"><i id="barfill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="usedpct">0% 使用</span><span id="rempct">100% 残り</span></div>
       <div class="row" style="margin-top:14px"><span>今月の収入 <span style="opacity:.55;font-size:11px">内訳 ›</span></span><span class="tabular" id="incTotal">¥0</span></div>
+      <div class="ded" id="incSplit" style="display:none"></div>
       <div class="mid">
         <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
         <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
@@ -683,6 +685,22 @@ function renderHero(){
   const incPct = s.income>0 ? totalExp/s.income*100 : 0;
   $("incTotal").textContent = yen(s.income);
   $("incUsed").textContent = yen(totalExp);
+  // 収入の内訳：賞与がある月は「基本給」と「賞与」に分けて見せる
+  const splitEl = $("incSplit");
+  {
+    const kindOf2 = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf2[c.name] = c.kind);
+    let base=0, bonus=0, other=0;
+    (s.transactions||[]).forEach(t=>{
+      if(classifyLocal(t.kind || kindOf2[t.category] || "", t.category) !== "income") return;
+      if(/賞与/.test(String(t.memo||"")) || t.subcategory === "賞与") bonus += t.amount;
+      else if(t.category === "給料") base += t.amount;
+      else other += t.amount;
+    });
+    if(bonus>0){
+      splitEl.innerHTML = 'うち 基本給など <b>'+yen(base)+'</b> ／ 賞与 <b>'+yen(bonus)+'</b>' + (other>0 ? ' ／ その他 '+yen(other) : '');
+      splitEl.style.display = "block"; splitEl.onclick = openIncomeSheet;
+    }else splitEl.style.display = "none";
+  }
   const pd = payrollDeductions(), pdSum = pd.tax + pd.other, dedEl = $("incDed");
   if(pdSum>0 || pd.invest>0){
     let h = "";
