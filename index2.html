@@ -43,10 +43,6 @@
   .hero .mid{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
   .hero .used{font-size:12px;color:rgba(255,255,255,.7)}
   .hero .used-v{font-size:30px;font-weight:700;margin-top:2px}
-  .hero .ded{font-size:12px;line-height:1.6;color:rgba(255,255,255,.78);margin:8px 0 10px;cursor:pointer}
-  .hero #incSplit{margin:4px 0 6px}
-  .hero .ded b{color:#e6ff3d;font-weight:800}
-  .hero .ded .dn{display:block;opacity:.7;font-size:11px}
   .hero .rem{font-size:12px;color:rgba(255,255,255,.7);text-align:right}
   .hero .rem-v{font-size:22px;font-weight:700;margin-top:2px;color:var(--good)}
   .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:16px}
@@ -56,6 +52,11 @@
   .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
   .stat{background:var(--card);border-radius:16px;padding:12px 0;text-align:center}
   .stat .l{font-size:11px;color:var(--sub)}
+  .stat{padding:12px 6px}
+  .stat .sub-l{margin-top:6px;border-top:1px dashed #bbb;padding-top:5px;text-align:left;font-size:10.5px;line-height:1.55;color:#333}
+  .stat .sub-l .r{display:flex;justify-content:space-between;gap:4px;white-space:nowrap}
+  .stat .sub-l .r b{font-weight:800}
+  .stat .sub-l .dim{color:#777}
   .stat .v{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px;margin-top:2px}
 
   .tabs{display:flex;background:rgba(49,152,210,.10);border-radius:99px;padding:4px;font-size:12px;margin:24px 20px 0}
@@ -339,20 +340,18 @@
       <div class="bar"><i id="barfill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="usedpct">0% 使用</span><span id="rempct">100% 残り</span></div>
       <div class="row" style="margin-top:14px"><span>今月の収入 <span style="opacity:.55;font-size:11px">内訳 ›</span></span><span class="tabular" id="incTotal">¥0</span></div>
-      <div class="ded" id="incSplit" style="display:none"></div>
       <div class="mid">
         <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
         <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
       </div>
-      <div class="ded" id="incDed" style="display:none"></div>
       <div class="bar"><i id="incFill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="incPct">—</span><span id="incRemPct">—</span></div>
     </div>
 
     <div class="stats">
-      <div class="stat"><div class="l">収入</div><div class="v mincho tabular" id="s-income" style="color:var(--green)">¥0</div></div>
+      <div class="stat"><div class="l">収入</div><div class="v mincho tabular" id="s-income" style="color:var(--green)">¥0</div><div class="sub-l" id="s-income-sub"></div></div>
       <div class="stat"><div class="l">変動費</div><div class="v mincho tabular" id="s-var" style="color:var(--red)">¥0</div></div>
-      <div class="stat"><div class="l">固定費</div><div class="v mincho tabular" id="s-fix" style="color:var(--blue)">¥0</div></div>
+      <div class="stat"><div class="l">固定費</div><div class="v mincho tabular" id="s-fix" style="color:var(--blue)">¥0</div><div class="sub-l" id="s-fix-sub"></div></div>
     </div>
   </section>
 
@@ -685,8 +684,7 @@ function renderHero(){
   const incPct = s.income>0 ? totalExp/s.income*100 : 0;
   $("incTotal").textContent = yen(s.income);
   $("incUsed").textContent = yen(totalExp);
-  // 収入の内訳：賞与がある月は「基本給」と「賞与」に分けて見せる
-  const splitEl = $("incSplit");
+  // 下の3枚の中に内訳を出す：収入＝基本給／賞与、固定費＝給与天引き（税金・家賃など）
   {
     const kindOf2 = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf2[c.name] = c.kind);
     let base=0, bonus=0, other=0;
@@ -696,18 +694,16 @@ function renderHero(){
       else if(t.category === "給料") base += t.amount;
       else other += t.amount;
     });
-    if(bonus>0){
-      splitEl.innerHTML = 'うち 基本給など <b>'+yen(base)+'</b> ／ 賞与 <b>'+yen(bonus)+'</b>' + (other>0 ? ' ／ その他 '+yen(other) : '');
-      splitEl.style.display = "block"; splitEl.onclick = openIncomeSheet;
-    }else splitEl.style.display = "none";
+    const inc = $("s-income-sub"), fix = $("s-fix-sub");
+    const row = (l,v,cls)=>'<div class="r'+(cls?" "+cls:"")+'"><span>'+l+'</span><b class="tabular">'+yen(v)+'</b></div>';
+    inc.innerHTML = bonus>0 ? row("基本給",base) + row("賞与",bonus) + (other>0 ? row("その他",other) : "") : "";
+    inc.style.display = bonus>0 ? "block" : "none";
+    const pd = payrollDeductions(), pdSum = pd.tax + pd.other;
+    let fh = "";
+    if(pdSum>0) fh += row("天引き",pdSum) + row("・税金",pd.tax,"dim") + (pd.other>0 ? row("・家賃等",pd.other,"dim") : "");
+    if(pd.invest>0) fh += row("積立",pd.invest,"dim");
+    fix.innerHTML = fh; fix.style.display = fh ? "block" : "none";
   }
-  const pd = payrollDeductions(), pdSum = pd.tax + pd.other, dedEl = $("incDed");
-  if(pdSum>0 || pd.invest>0){
-    let h = "";
-    if(pdSum>0) h += 'うち給与天引き <b>'+yen(pdSum)+'</b>（税金・社会保険 '+yen(pd.tax)+(pd.other>0?' ／ 家賃・保険ほか '+yen(pd.other):'')+'）';
-    if(pd.invest>0) h += '<span class="dn">別に、給料から積立 '+yen(pd.invest)+'（持株会・iDeCoなど。支出には入れていません）</span>';
-    dedEl.innerHTML = h; dedEl.style.display = "block"; dedEl.onclick = openIncomeSheet;
-  }else dedEl.style.display = "none";
   if(s.income>0){
     $("incRemain").textContent = yen(incLeft);
     $("incRemain").style.color = incLeft < 0 ? "var(--over)" : "var(--good)";
@@ -2330,6 +2326,8 @@ $("incTotal").parentElement.style.cursor = "pointer";
 $("incTotal").parentElement.onclick = openIncomeSheet;
 $("s-income").closest(".stat").style.cursor = "pointer";
 $("s-income").closest(".stat").onclick = openIncomeSheet;
+$("s-fix").closest(".stat").style.cursor = "pointer";
+$("s-fix").closest(".stat").onclick = openIncomeSheet;
 $("budgetOverlay").onclick = ()=>{ $("budgetOverlay").style.display="none"; };
 $("budgetSubmit").onclick = submitBudget;
 $("budget").style.cursor = "pointer";
