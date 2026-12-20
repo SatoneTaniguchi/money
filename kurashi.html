@@ -174,7 +174,7 @@ fetch(MONEY_API + '/inbox/pending').then(r => r.json()).then(j => { if (j && j.i
 function preloadPanes(){
   [['money', 1200], ['inbox', 3500], ['diary', 7000]].forEach(([name, ms]) => setTimeout(() => {
     const f = document.querySelector('#' + PANES[name] + ' iframe');
-    if (f && !f.src) f.src = f.dataset.src;
+    if (f && !f.src) f.src = f.dataset.src + "?v=" + Math.floor(Date.now() / 60000);   // 1分ごとに別URL＝最新版を取りにいく（GitHub Pagesは10分キャッシュのため）
   }, ms));
 }
 window.addEventListener('load', preloadPanes);
@@ -188,7 +188,7 @@ function go(name){
     document.getElementById(NAVS[k]).classList.toggle('on', k === name);
   });
   const f = document.querySelector('#' + PANES[name] + ' iframe');
-  if (f && !f.src) f.src = f.dataset.src;
+  if (f && !f.src) f.src = f.dataset.src + "?v=" + Math.floor(Date.now() / 60000);   // 1分ごとに別URL＝最新版を取りにいく（GitHub Pagesは10分キャッシュのため）
   // 家計簿・日記で書いてから戻ってきたら、1日の画面を読み直す
   if (name === 'day' && cur !== 'day') loadDay(true);
   cur = name;
