@@ -43,6 +43,9 @@
   .hero .mid{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
   .hero .used{font-size:12px;color:rgba(255,255,255,.7)}
   .hero .used-v{font-size:30px;font-weight:700;margin-top:2px}
+  .hero .ded{font-size:12px;line-height:1.6;color:rgba(255,255,255,.78);margin:8px 0 10px;cursor:pointer}
+  .hero .ded b{color:#e6ff3d;font-weight:800}
+  .hero .ded .dn{display:block;opacity:.7;font-size:11px}
   .hero .rem{font-size:12px;color:rgba(255,255,255,.7);text-align:right}
   .hero .rem-v{font-size:22px;font-weight:700;margin-top:2px;color:var(--good)}
   .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:16px}
@@ -339,6 +342,7 @@
         <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
         <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
       </div>
+      <div class="ded" id="incDed" style="display:none"></div>
       <div class="bar"><i id="incFill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="incPct">—</span><span id="incRemPct">—</span></div>
     </div>
@@ -646,6 +650,24 @@ async function loadSummary(){
   }
 }
 
+// 給料から自動で引かれるもの（給与明細の項目・税金）を集計する
+function payrollDeductions(){
+  const s = state.summary; const r = {tax:0, other:0, invest:0, otherItems:[], investItems:[]};
+  if(!s || !s.transactions) return r;
+  const kindOf = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf[c.name] = c.kind);
+  s.transactions.forEach(t=>{
+    const isPay = String(t.memo||"").indexOf("給与明細")===0 || t.category==="税金";
+    if(!isPay) return;
+    const cls = classifyLocal(t.kind || kindOf[t.category] || "", t.category);
+    if(cls==="fixed" || cls==="variable"){
+      if(t.category==="税金") r.tax += t.amount;
+      else { r.other += t.amount; r.otherItems.push(t); }
+    }else if(cls==="ignore" && t.category==="投資"){
+      r.invest += t.amount; r.investItems.push(t);
+    }
+  });
+  return r;
+}
 function renderHero(){
   const s = state.summary;
   $("budget").innerHTML = yen(s.budget) + ' <span style="opacity:.55;font-size:11px">✎</span>';
@@ -661,6 +683,13 @@ function renderHero(){
   const incPct = s.income>0 ? totalExp/s.income*100 : 0;
   $("incTotal").textContent = yen(s.income);
   $("incUsed").textContent = yen(totalExp);
+  const pd = payrollDeductions(), pdSum = pd.tax + pd.other, dedEl = $("incDed");
+  if(pdSum>0 || pd.invest>0){
+    let h = "";
+    if(pdSum>0) h += 'うち給与天引き <b>'+yen(pdSum)+'</b>（税金・社会保険 '+yen(pd.tax)+(pd.other>0?' ／ 家賃・保険ほか '+yen(pd.other):'')+'）';
+    if(pd.invest>0) h += '<span class="dn">別に、給料から積立 '+yen(pd.invest)+'（持株会・iDeCoなど。支出には入れていません）</span>';
+    dedEl.innerHTML = h; dedEl.style.display = "block"; dedEl.onclick = openIncomeSheet;
+  }else dedEl.style.display = "none";
   if(s.income>0){
     $("incRemain").textContent = yen(incLeft);
     $("incRemain").style.color = incLeft < 0 ? "var(--over)" : "var(--good)";
@@ -2264,6 +2293,16 @@ function openIncomeSheet(){
     h += '<div class="sub" style="margin-top:8px"><span><b>手取り相当（収入−税金）</b></span><span class="tabular"><b>'+yen(total-taxTotal)+'</b></span></div>'
       + '<div class="txl">' + taxTx.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
         '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || "税金")+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
+  }
+  const pd = payrollDeductions();
+  const lineOf = t=>'<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(String(t.memo||"").replace(/^給与明細\s*\S*?\s/,"") || t.subcategory || t.category)+'</span><span class="tabular">'+yen(t.amount)+'</span></div>';
+  if(pd.other>0){
+    h += '<div class="sub" style="margin-top:14px;border-top:1px solid #eef5fa;padding-top:10px"><span><b>家賃・保険など（給与天引き）</b></span><span class="tabular"><b>'+yen(pd.other)+'</b></span></div>'
+      + '<div class="txl">'+pd.otherItems.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(lineOf).join("")+'</div>';
+  }
+  if(pd.invest>0){
+    h += '<div class="sub" style="margin-top:14px;border-top:1px solid #eef5fa;padding-top:10px"><span><b>給料から積立（支出に入れない）</b></span><span class="tabular"><b>'+yen(pd.invest)+'</b></span></div>'
+      + '<div class="txl">'+pd.investItems.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(lineOf).join("")+'</div>';
   }
   $("incomeBody").innerHTML = h;
   $("incomeOverlay").style.display = "flex";
