@@ -1409,10 +1409,19 @@ async function inboxIngest(env, body) {
   // お得情報などの通知を取引と誤読しないよう、「決済／チャージが完了」と「金額：○○円」の両方がある通知だけを読む。それ以外は無視する。
   if (body.text && (body.amount == null || body.amount === "")) {
     const t = String(body.text).replace(/\u3000/g, " ");
-    const done = /決済が完了|支払いが完了|お支払いが完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    // PayPayで人に送ったお金：相手側の「受け取り完了」通知が自分の端末にも届く。
+    // 「○○さんが1,000円を（自動で）受け取りました」＝自分が送った分。友人への立替として数える（人が許可済み）。
+    const sent = t.match(/([^\s\r\n]{1,30}?)さんが\s*([\d,，]+)\s*円を(?:自動で)?受け取りました/);
+    if (sent && src === "paypay_push") {
+      body.amount = sent[2];
+      if (!body.store) body.store = sent[1].replace(/^.*受け取り完了/, "").trim();
+      body._send = true;
+      if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
+    }
+    const done = body._send || /決済が完了|支払いが完了|お支払いが完了|チャージが完了|チャージしました|チャージ完了/.test(t);
     const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
-    if (!done || !m1) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
-    body.amount = m1[1];
+    if (!done || (!m1 && !body._send)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
+    if (!body._send) body.amount = m1[1];
     const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
     if (m2 && !body.store) body.store = m2[1].trim();
     const m3 = t.match(/(?:決済番号|取引番号|お取引番号)\s*[:：]\s*([0-9A-Za-z-]{6,})/);
@@ -1430,7 +1439,7 @@ async function inboxIngest(env, body) {
   const date = dateJST(body.at);
   const store = scrub(body.store, 100).trim();
   const raw = scrub(body.raw, 200);
-  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null };
+  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send };
 
   // ① 同じ観測を2回取り込まない
   const minute = String(body.at || date).slice(0, 16);
@@ -1459,6 +1468,10 @@ async function inboxIngest(env, body) {
   else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
     const twins = await findLedgerTwin(env, o);
     state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
+  }
+  else if (o.send && cls.kind === "支出") {
+    category = "立て替え"; sub = "友人への立替"; by = "ルール"; conf = "高"; state = "未確認";
+    basis += " / PayPayで個人へ送金（相手側の受け取り完了通知）。友人への立替として数える";
   }
   else if (cls.kind === "支出" && hasStore) {
     const rule = (await getRules(env))[normStore(store)];
