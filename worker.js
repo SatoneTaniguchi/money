@@ -1371,6 +1371,7 @@ function classifyObs(src, o) {
   const text = `${o.store || ""} ${o.raw || ""}`;
   const meta = SOURCES[src];
   if (src === "paypay_push") {
+    if (/ポイント運用/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayポイント運用（ポイントの運用でありお金の支出ではない）" };
     if (/チャージ|入金|残高/.test(text) && !/お支払い|支払い/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayへのチャージ（支出にしない）" };
     return { kind: "支出" };
   }
@@ -1418,7 +1419,7 @@ async function inboxIngest(env, body) {
       body._send = true;
       if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
     }
-    const done = body._send || /決済が完了|支払いが完了|お支払いが完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    const done = body._send || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
     const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
     if (!done || (!m1 && !body._send)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
     if (!body._send) body.amount = m1[1];
