@@ -1371,6 +1371,7 @@ function classifyObs(src, o) {
   const text = `${o.store || ""} ${o.raw || ""}`;
   const meta = SOURCES[src];
   if (src === "paypay_push") {
+    if (o.refund) return { kind: "収入" };
     if (/ポイント運用/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayポイント運用（ポイントの運用でありお金の支出ではない）" };
     if (/チャージ|入金|残高/.test(text) && !/お支払い|支払い/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayへのチャージ（支出にしない）" };
     return { kind: "支出" };
@@ -1419,10 +1420,18 @@ async function inboxIngest(env, body) {
       body._send = true;
       if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
     }
-    const done = body._send || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    // PayPayの返金：「1,352円の返金が完了しました」。支払いの取り消し・返金分なので、種別は収入（戻ってきたお金）として登録し、元の支払いと突き合わせる
+    const refund = t.match(/([\d,，]+)\s*円の返金が完了/);
+    if (refund && src === "paypay_push") {
+      body.amount = refund[1];
+      if (!body.store) body.store = "PayPay返金";
+      body._refund = true;
+      if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
+    }
+    const done = body._send || body._refund || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
     const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
-    if (!done || (!m1 && !body._send)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
-    if (!body._send) body.amount = m1[1];
+    if (!done || (!m1 && !body._send && !body._refund)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
+    if (!body._send && !body._refund) body.amount = m1[1];
     const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
     if (m2 && !body.store) body.store = m2[1].trim();
     const m3 = t.match(/(?:決済番号|取引番号|お取引番号)\s*[:：]\s*([0-9A-Za-z-]{6,})/);
@@ -1440,7 +1449,7 @@ async function inboxIngest(env, body) {
   const date = dateJST(body.at);
   const store = scrub(body.store, 100).trim();
   const raw = scrub(body.raw, 200);
-  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send };
+  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send, refund: !!body._refund };
 
   // ① 同じ観測を2回取り込まない
   const minute = String(body.at || date).slice(0, 16);
@@ -1469,6 +1478,9 @@ async function inboxIngest(env, body) {
   else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
     const twins = await findLedgerTwin(env, o);
     state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
+  }
+  else if (o.refund) {
+    basis += " / PayPayの返金（支払いの取り消し・返金分）。同額の元の支払いがあれば、そのカテゴリーで戻し分として扱う（元の支払いと突き合わせて判断）";
   }
   else if (o.send && cls.kind === "支出") {
     category = "立て替え"; sub = "友人への立替"; by = "ルール"; conf = "高"; state = "未確認";
