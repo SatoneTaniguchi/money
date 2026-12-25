@@ -1453,8 +1453,29 @@ async function inboxIngest(env, body) {
 
   // ① 同じ観測を2回取り込まない
   const minute = String(body.at || date).slice(0, 16);
-  const obsKey = `${src}:${o.id || (await shortHash(`${src}|${minute}|${amount}|${normStore(store)}`))}`;
+  // 返金は元の支払いと同じ取引番号で届く。観測キーは別にして、元の支払いが「全額返金」なら両方とも対象外にする（差し引きゼロ）
+  const obsKey = `${src}:${o.id || (await shortHash(`${src}|${minute}|${amount}|${normStore(store)}`))}${o.refund && o.id ? ":refund" : ""}`;
   const dbId = inboxDb(env);
+  let refundedOriginal = false;
+  if (o.refund && o.id) {
+    const orig = await notion(env, `databases/${dbId}/query`, "POST", {
+      page_size: 1, filter: { property: IB.keys, rich_text: { contains: `[${src}:${o.id}]` } } });
+    if (orig.results.length) {
+      const r0 = readRow(orig.results[0]);
+      if (r0.amount === amount && r0.state !== "確定") {
+        await notion(env, `pages/${r0.id}`, "PATCH", { properties: {
+          [IB.state]: sel("対象外"),
+          [IB.basis]: rt(`${r0.basis} | 同じ取引番号で全額返金（${amount.toLocaleString()}円）→ 差し引きゼロのため対象外`) } });
+        refundedOriginal = true;
+      }
+    }
+  }
+  if (!o.refund && o.id) {
+    // 返金の通知が先に届いていた場合：この支払いは最初から対象外にする
+    const rf = await notion(env, `databases/${dbId}/query`, "POST", {
+      page_size: 1, filter: { property: IB.keys, rich_text: { contains: `[${src}:${o.id}:refund]` } } });
+    if (rf.results.length) o.preRefunded = true;
+  }
   const dup = await notion(env, `databases/${dbId}/query`, "POST", {
     page_size: 1, filter: { property: IB.keys, rich_text: { contains: `[${obsKey}]` } },
   });
@@ -1478,6 +1499,12 @@ async function inboxIngest(env, body) {
   else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
     const twins = await findLedgerTwin(env, o);
     state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
+  }
+  else if (o.refund && refundedOriginal) {
+    state = "対象外"; basis += " / 元の支払い（同じ取引番号・同額）が全額返金されたため、差し引きゼロで対象外";
+  }
+  else if (o.preRefunded) {
+    state = "対象外"; basis += " / 返金の通知が既にあり、全額返金済みのため対象外";
   }
   else if (o.refund) {
     basis += " / PayPayの返金（支払いの取り消し・返金分）。同額の元の支払いがあれば、そのカテゴリーで戻し分として扱う（元の支払いと突き合わせて判断）";
