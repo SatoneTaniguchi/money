@@ -773,6 +773,28 @@ function renderHero(){
   $("s-income").textContent = yen(s.income);
   $("s-var").textContent = yen(s.variableExpense);
   $("s-fix").textContent = yen(s.fixedExpense);
+  // 立て替えは「使った額」に数えないので、別の行で見えるようにする（友達に払った分−返ってきた分）
+  {
+    let out = 0, back = 0;
+    (s.transactions||[]).forEach(t=>{
+      if(t.category !== "立て替え") return;
+      if(t.subcategory === "返してもらった分" || String(t.kind||"").includes("収入")) back += t.amount; else out += t.amount;
+    });
+    let el = document.getElementById("advLine");
+    if(!el){
+      el = document.createElement("div"); el.id = "advLine";
+      el.style.cssText = "margin:10px 4px 0;padding:10px 14px;border-radius:14px;background:var(--card);font-size:12px;display:none;justify-content:space-between;align-items:center;gap:8px";
+      const anchor = $("s-income").parentElement && $("s-income").parentElement.parentElement;
+      if(anchor) anchor.insertAdjacentElement("afterend", el);
+    }
+    const net = out - back;
+    if(out > 0 || back > 0){
+      el.style.display = "flex";
+      el.innerHTML = '<span>立て替え（使った額には数えません）<br><span style="opacity:.6;font-size:11px">払った '+yen(out)+(back>0 ? ' ／ 返ってきた '+yen(back) : '')+'</span></span><b class="tabular" style="font-size:15px">'+(net>0 ? "未精算 "+yen(net) : "精算ずみ")+'</b>';
+    }else{
+      el.style.display = "none";
+    }
+  }
 }
 
 function escH(x){ return String(x==null?"":x).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
@@ -1002,7 +1024,11 @@ function renderTab(){
       .map(([name,v]) => ({name, ...v}))
       .sort((a,b)=>b.amount-a.amount);
     const total = entries.reduce((sum,e)=>sum+e.amount,0);
-    if(!entries.length){ c.innerHTML = '<div class="empty">この月の支出はありません</div>'; return; }
+    if(!entries.length){
+      const adv = (state.summary && state.summary.transactions || []).some(t=> t.category === "立て替え");
+      c.innerHTML = '<div class="empty">この月の支出はありません' + (adv ? '<br><small style="opacity:.7">立て替えは支出に数えません（上の「立て替え」の行と、取引タブで見られます）</small>' : '') + '</div>';
+      return;
+    }
 
     let html = '<div class="donut-wrap"><canvas id="donut" height="200"></canvas>'
       + '<div class="donut-center"><div class="l">支出合計</div><div class="v tabular">'+yen(total)+'</div></div></div>';
