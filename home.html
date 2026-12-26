@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>くらしログ</title>
 <!--
   くらしログ（家計簿＋日記）2026-12-10
@@ -62,7 +62,7 @@
   .empty{font-size:12.5px;color:var(--sub);padding:4px 0}
   .err{font-size:12px;color:var(--red)}
   .twc{margin-top:10px;border:1.5px solid var(--navy);border-radius:14px;padding:8px 10px;background:#fff}
-  .twc textarea{width:100%;box-sizing:border-box;border:none;outline:none;resize:none;font-family:inherit;font-size:15px;line-height:1.5;color:var(--navy);background:transparent;max-height:140px}
+  .twc textarea{width:100%;box-sizing:border-box;border:none;outline:none;resize:none;font-family:inherit;font-size:16px;line-height:1.5;color:var(--navy);background:transparent;max-height:140px}
   .twr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
   .twh{font-size:11px;color:var(--sub)}
   .twb{border:2px solid var(--navy);background:var(--navy);color:#fff;font-family:inherit;font-weight:700;font-size:13px;border-radius:99px;padding:6px 16px;cursor:pointer}
@@ -321,6 +321,7 @@ async function twPost(){
     tb.className = '';
     tb.insertAdjacentHTML('beforeend', '<div class="tw" id="twPending" style="opacity:.55"><div class="t tabular">' + now.getHours() + ':' + pad(now.getMinutes()) + '</div><div class="b">' + esc(text) + ' <small>（保存中…）</small></div></div>');
   }
+  { const rows = document.querySelectorAll('#tBody .tw'); for (let i = 0; i < rows.length - 3; i++) rows[i].remove(); }
   t.value = ''; twGrow();
   try {
     const r = await fetch(DIARY_API + '/tweet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
@@ -342,13 +343,15 @@ async function loadTweets(ds, my){
   try {
     const j = await getJSON(DIARY_API + '/tweets?date=' + ds);
     if (my !== seq) return;
-    const list = (j.results || []).map(p => {
+    const all = (j.results || []).slice().sort((a, b) => new Date(a.created_time) - new Date(b.created_time));
+    const total = all.length;
+    const list = all.slice(-3).map(p => {
       const pr = p.properties || {};
       const text = (pr['title'] && pr['title'].title || pr['名前'] && pr['名前'].title || []).map(t => t.plain_text).join('');
       const d = new Date(p.created_time);
       return { time: d.getHours() + ':' + pad(d.getMinutes()), text, img: pr['Photo'] && pr['Photo'].url || '' };
     });
-    document.getElementById('tCount').textContent = list.length ? list.length + '件' : '';
+    document.getElementById('tCount').textContent = total ? (total > 3 ? '新しい3件（全' + total + '件）' : total + '件') : '';
     el.className = '';
     el.innerHTML = list.length
       ? list.map(t => '<div class="tw"><div class="t tabular">' + t.time + '</div><div class="b">' + esc(t.text) + (t.img ? '<img loading="lazy" src="' + esc(t.img) + '" alt="">' : '') + '</div></div>').join('')
