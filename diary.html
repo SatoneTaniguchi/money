@@ -2269,6 +2269,7 @@ function parseNotionDiary(page) {
     habits:   [['家事','(D)家事（>1）'],['運動','(D)運動(>15min)'],['携帯','(D)携帯'],['洗顔','(D)帰ってすぐ洗顔']].map(([n,k]) => ({ n, on: !!p[k]?.checkbox })),
     mood2:    getNum('(A)気分'),
     imageUrl: getFile('Bestphoto'),
+    ai:       !!p['AI下書き']?.checkbox,
   };
 }
 
@@ -2327,6 +2328,7 @@ function diaryCardHtml(d, i) {
               title="この日記を削除">🗑</button>
           </div>
         </div>
+        ${d.ai ? `<div class="card-tags"><span class="tag" style="background:#fdf1dc;color:#b7791f">🤖 AI下書き（読んで直してね）</span></div>` : ''}
         ${tagHtml ? `<div class="card-tags">${tagHtml}</div>` : ''}
         ${imgHtml}
         <div class="card-body" onclick="toggleDetail('det-${i}')">
