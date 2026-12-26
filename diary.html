@@ -802,10 +802,11 @@ img { display: block; }
 #fileInput { display: none; }
 
 /* ── 日記一覧：写真ベースの3列タイル＋ぽわっと開く詳細 ── */
-.dgrid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:10px 12px; }
-.dtile { position:relative; aspect-ratio:3/4; border-radius:14px; overflow:hidden; cursor:pointer; background:linear-gradient(160deg,#e9f5fc,#d8ecf8); box-shadow:0 1px 4px rgba(49,152,210,.15); transition:transform .15s; }
+.dgrid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:10px 12px; align-items:start; }
+.dtile { position:relative; border-radius:14px; overflow:hidden; cursor:pointer; background:linear-gradient(160deg,#e9f5fc,#d8ecf8); box-shadow:0 1px 4px rgba(49,152,210,.15); transition:transform .15s; }
 .dtile:active { transform:scale(.95); }
-.dtile img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.dtile img { display:block; width:100%; height:auto; max-height:64vw; object-fit:cover; }
+.dtile.np { aspect-ratio:3/4; }
 .dtile .dt-date { position:absolute; left:6px; top:6px; background:rgba(255,255,255,.9); border-radius:99px; font-size:10px; font-weight:700; padding:2px 7px; color:var(--text); }
 .dtile .dt-ai { position:absolute; right:6px; top:6px; background:#fdf1dc; border-radius:99px; font-size:10px; padding:1px 5px; }
 .dtile .dt-ttl { position:absolute; left:0; right:0; bottom:0; padding:18px 7px 7px; font-size:11px; font-weight:700; line-height:1.35; color:#fff; background:linear-gradient(transparent,rgba(20,40,60,.62)); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -826,7 +827,7 @@ img { display: block; }
 .dm-btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
 .dm-btn.dng { color:#c85f7c; }
 .dm-body { padding:4px 16px 18px; }
-.dm-photo { width:100%; max-height:420px; object-fit:cover; border-radius:16px; margin:6px 0 10px; cursor:zoom-in; display:block; }
+.dm-photo { width:100%; height:auto; max-height:72dvh; object-fit:contain; background:var(--bg3); border-radius:16px; margin:6px 0 10px; cursor:zoom-in; display:block; }
 .dm-edit label { display:block; font-size:11px; font-weight:700; color:var(--text3); letter-spacing:.06em; margin:12px 0 4px; }
 .dm-edit input[type=text], .dm-edit input[type=date], .dm-edit textarea, .dm-edit select { width:100%; border:1px solid var(--border); border-radius:12px; padding:9px 11px; font-family:inherit; font-size:14px; color:var(--text); background:#fff; }
 .dm-edit textarea { resize:vertical; min-height:56px; line-height:1.55; }
