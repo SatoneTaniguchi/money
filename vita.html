@@ -427,6 +427,7 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
+      <div id="h-top"></div>
       <div id="h-dt"></div>
       <div class="label" style="margin-top:18px">ここ7日</div>
       <div class="card" id="h-week"></div>
@@ -786,15 +787,16 @@ function metricRows(sc){return METRICS.map(m=>{const v=sc[m.k],c=metricColor(v);
 
 function renderHome(){
   const L=state.hlog||[];
+  renderHTop();
   // 直近7日の流れ（メンタル・お腹の平均）
   const days=[];for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);days.push(ymd(d));}
   const avg=(arr,k)=>{const v=arr.filter(x=>x[k]>0).map(x=>x[k]);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0;};
   const col=v=>!v?'#e4eaf0':v>=4?'#37a37c':v>=3?'#8fd3f0':v>=2?'#e8b34a':'#d75f64';
   const rowH=(lab,k)=>`<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:46px;font-size:11px;color:var(--faint)">${lab}</div>`+days.map(dy=>{const v=avg(L.filter(x=>x.date===dy),k);return `<div style="flex:1;height:22px;border-radius:7px;background:${col(v)};display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700">${v?v.toFixed(v%1?1:0):''}</div>`;}).join('')+`</div>`;
   const wk=document.getElementById('h-week');
-  if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('お腹','belly')+`<div class="lsub" style="margin-top:8px">お腹の調子の5段階（5がいちばん良い）。赤いほど不調です。メンタルは日記に記録します。</div>`;
+  if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('お腹','belly')+hReviewHTML()+`<div class="lsub" style="margin-top:8px">お腹の調子の5段階（5がいちばん良い）。赤いほど不調です。メンタルは日記に記録します。</div>`;
   const dtEl=document.getElementById('h-dt');
-  if(dtEl)dtEl.innerHTML=hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('');
+  if(dtEl)dtEl.innerHTML=hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('')+hCompareCards();
   const ls=document.getElementById('h-list');
   if(ls){
     if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。右下の＋から記録しましょう。</div></div>';return;}
@@ -2350,6 +2352,7 @@ async function hPick(ev){
 function renderHealthSheet(){
   const d=hDraft, act=hAct(), ph=hFile?hFile.dataUrl:((state.downtime||[]).concat(state.photos||[]).find(r=>r.id===d.phId)||{}).src;
   openSheet(`<div class="stitle">${d.id?'記録を編集':'記録する'}</div><div class="ssub">${d.date} ${d.time}　わかるところだけでOK</div>
+    ${!d.id&&(state.hlog||[]).length?`<button class="btn ghost sm" style="margin-bottom:12px" onclick="hSameInSheet()">↩ 前回と同じにする</button>`:''}
     <div class="label" style="margin:0 2px 8px">肌の調子</div>${hScale('skin',d.skin)}
     <div class="label" style="margin:16px 2px 8px">お腹の調子</div>${hScale('belly',d.belly)}
     <div style="margin-top:9px">${hChips(H_BELLY,v=>d.bellyType===v,'hBelly')}</div>
@@ -2392,6 +2395,77 @@ async function hSave(){
 function hDelete(){
   state.hlog=(state.hlog||[]).filter(x=>x.id!==hDraft.id);
   closeSheet();renderHome();persist();toast('削除しました');
+}
+
+/* ===== 続けるための工夫：今日の状況・連続記録・前回と同じ・ビフォーアフター・週のふりかえり ===== */
+const hDateSet=()=>new Set((state.hlog||[]).map(x=>x.date));
+function hStreak(){const s=hDateSet();let n=0;const d=new Date(today);if(!s.has(ymd(d)))d.setDate(d.getDate()-1);while(s.has(ymd(d))){n++;d.setDate(d.getDate()-1);}return n;}
+function hWeekCount(){const s=hDateSet();const d=new Date(today);const off=(d.getDay()+6)%7;let n=0;for(let i=0;i<=off;i++){const x=new Date(today);x.setDate(x.getDate()-i);if(s.has(ymd(x)))n++;}return {n,off:off+1};}
+function renderHTop(){
+  const el=document.getElementById('h-top');if(!el)return;
+  const L=state.hlog||[],done=hDateSet().has(ymd(today)),st=hStreak(),wk=hWeekCount(),goal=5,pct=Math.min(100,Math.round(wk.n/goal*100));
+  el.innerHTML=`<div class="card" style="margin-top:6px;padding:14px 16px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div><div style="font-size:15px;font-weight:700">${done?'今日は記録できています ✓':'今日はまだ記録なし'}</div>
+        <div class="lsub" style="margin-top:2px">${st>=2?`🔥 ${st}日連続`:'今日から数えよう'} ・ 今週 ${wk.n}/${goal}日</div></div>
+      ${!done&&L.length?`<button class="btn sm" style="width:auto;padding:9px 14px" onclick="hQuickSame()">前回と同じで記録</button>`:''}
+    </div>
+    <div style="height:6px;border-radius:4px;background:#e4eaf0;margin-top:10px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${wk.n>=goal?'#37a37c':'var(--accent)'};transition:width .4s"></i></div>
+    <div class="lsub" style="margin-top:6px">${wk.n>=goal?'🎉 今週の目標達成！':`週${goal}日が目標。あと${goal-wk.n}日、抜けても大丈夫です`}</div></div>`;
+}
+function hCopyOf(x){return {skin:x.skin||0,belly:x.belly||0,bellyType:x.bellyType||'',body:(x.body||[]).slice(),dt:(x.dt||[]).slice(),procedure:x.procedure||''};}
+async function hQuickSame(){
+  const last=(state.hlog||[])[0]; if(!last)return;
+  if(!remoteOk){toast('Notionにつながっていないので保存できません');return;}
+  const n=new Date();
+  const d=Object.assign({id:'h'+Date.now(),date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),memo:'',phId:'',area:'face'},hCopyOf(last));
+  state.hlog.push(d); state.hlog.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  renderHome();persist();toast('✓ 前回と同じ内容で記録しました（タップして直せます）');
+}
+function hSameInSheet(){
+  const last=(state.hlog||[])[0]; if(!last)return; hKeep();
+  Object.assign(hDraft,hCopyOf(last)); renderHealthSheet(); toast('前回の内容を入れました。変えたところだけ直してください');
+}
+/* ビフォーアフター */
+function hPhotoGroups(){
+  const g=[];
+  hAct().forEach(n=>{const rows=(state.downtime||[]).filter(r=>r.procedure===n&&r.src).sort((a,b)=>a.date-b.date);if(rows.length>=2)g.push({title:'🩹 '+n,rows,day:r=>'Day '+(Math.round((+r.date-hStartOf(n))/MS)+1)});});
+  [['face','顔・肌'],['body','からだ']].forEach(([a,lab])=>{const rows=(state.photos||[]).filter(r=>r.area===a&&r.src).sort((x,y)=>x.date-y.date);if(rows.length>=2)g.push({title:'📷 '+lab,rows,day:r=>r.md});});
+  return g;
+}
+function hCompareCards(){
+  return hPhotoGroups().map((g,i)=>{const a=g.rows[0],b=g.rows[g.rows.length-1];
+    return `<div class="card" style="margin-top:10px;padding:12px 14px" onclick="openBefore(${i})"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:13px">ビフォーアフター　${escH(g.title)}</b><span class="link">大きく見る →</span></div>
+      <div style="display:flex;gap:8px"><div style="flex:1;text-align:center"><img src="${escH(a.src)}" style="width:100%;height:120px;object-fit:cover;border-radius:10px"><div class="lsub">${g.day(a)}</div></div><div style="flex:1;text-align:center"><img src="${escH(b.src)}" style="width:100%;height:120px;object-fit:cover;border-radius:10px"><div class="lsub">${g.day(b)}（最新）</div></div></div></div>`;}).join('');
+}
+let bfIdx=0,bfA=0,bfB=-1;
+function openBefore(i,a,b){
+  const g=hPhotoGroups()[i]; if(!g)return; bfIdx=i;
+  bfA=a==null?0:a; bfB=b==null?g.rows.length-1:b;
+  const A=g.rows[bfA],B=g.rows[bfB];
+  openSheet(`<div class="stitle">ビフォーアフター</div><div class="ssub">${escH(g.title)}　写真の下の矢印で比べる日を変えられます</div>
+    <div style="display:flex;gap:8px">${[[A,bfA,'a'],[B,bfB,'b']].map(([r,ix,w])=>`<div style="flex:1;text-align:center"><img src="${escH(r.src)}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px"><div style="font-weight:700;margin-top:6px">${g.day(r)}</div><div class="lsub">${r.md}</div>
+      <div style="display:flex;justify-content:center;gap:10px;margin-top:4px"><button class="link" onclick="hBfMove('${w}',-1)">◀</button><button class="link" onclick="hBfMove('${w}',1)">▶</button></div></div>`).join('')}</div>
+    <button class="btn ghost sm" style="margin-top:12px" onclick="closeSheet()">閉じる</button>`);
+}
+function hBfMove(w,d){const g=hPhotoGroups()[bfIdx];if(!g)return;const n=g.rows.length;if(w==='a')bfA=(bfA+d+n)%n;else bfB=(bfB+d+n)%n;openBefore(bfIdx,bfA,bfB);}
+/* 週のふりかえり */
+function hReviewHTML(){
+  const L=state.hlog||[];const from=new Date(today);from.setDate(from.getDate()-6);const f=ymd(from);
+  const W=L.filter(x=>x.date>=f);
+  if(W.length<2)return `<div class="lsub" style="margin-top:10px">記録がたまると、ここに「今週のふりかえり」が出ます。</div>`;
+  const days=new Set(W.map(x=>x.date)).size;
+  const bel=W.filter(x=>x.belly>0);const avg=bel.length?(bel.reduce((s,x)=>s+x.belly,0)/bel.length).toFixed(1):'';
+  const bad=bel.filter(x=>x.belly<=2),badDays=[...new Set(bad.map(x=>+x.date.slice(8)))];
+  const cnt={};bad.forEach(x=>(x.body||[]).concat(x.bellyType?[x.bellyType]:[]).forEach(k=>cnt[k]=(cnt[k]||0)+1));
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
+  const lines=[`記録した日：${days}/7日`];
+  if(avg)lines.push(`お腹の平均：${avg}（5が良い）`);
+  if(badDays.length)lines.push(`お腹が不調だった日：${badDays.map(d=>d+'日').join('・')}${top.length?`　→ その日に多かった症状：${top.join('・')}`:''}`);
+  else if(bel.length)lines.push('お腹が不調だった日はありません 🎉');
+  const procs=[...new Set(W.map(x=>x.procedure).filter(Boolean))];
+  procs.forEach(n=>lines.push(`🩹 ${n}：Day ${hDayOfName(n)}`));
+  return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="font-size:12px;font-weight:700;margin-bottom:4px">今週のふりかえり（直近7日）</div>${lines.map(l=>`<div style="font-size:13px;line-height:1.7">${escH(l)}</div>`).join('')}</div>`;
 }
 </script>
 </body>
