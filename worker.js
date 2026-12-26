@@ -1590,7 +1590,7 @@ SOURCES.manual = { family: null, method: null, stage: 0, from: "手入力" };
 
 // 支出にしない（資金移動）と判定できる銀行出金の相手
 const CHARGE_RE = /楽天ペイ\s*残高\s*チャージ|楽天ペイ.{0,6}チャージ|ラクテンペイ.{0,6}チャージ/;   // 楽天ペイへのチャージは資金移動（使った分を数える）
-const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|セゾン|メルカード|メルペイ|エポス|EPOS|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
+const TRANSFER_RE = /楽天カード|ラクテンカード|ビュー|VIEW|JQ|メルカード|メルペイ|エポス|EPOS|ペイペイ|PayPay|Suica|スイカ|JRE|三井住友カード|SMBCカード/i;
 const INVEST_RE = /楽天証券|ラクテンショウケン/;
 const SUICA_RE = /Suica|スイカ|JR東日本|ＪＲ東日本/i;
 
