@@ -396,9 +396,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 html.embedded .fab-wrap{flex:0 0 0;width:0;margin:0;}
 html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,18px) + 110px);}
 
-/* 機能整理：ダイエット・成分まわりは非表示 */
-.hero,#sec-diet,.card[onclick="openInteractions()"]{display:none !important;}
-
 /* 成分まわりは非表示 */
 .card[onclick="openInteractions()"]{display:none !important;}
 </style>
@@ -463,6 +460,8 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
       <!-- 天気・UV -->
       <div class="card" id="home-weather"></div>
 
+      <div class="label">からだ</div>
+      <div class="mini3" id="home-mini"></div>
     </section>
 
     <!-- ===== SKIN ===== -->
@@ -632,6 +631,7 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
     <button class="nav-item" data-tab="skin" onclick="go('skin',this)"><div class="nav-ico">🪞</div><div class="nav-lab">スキン</div></button>
     <div class="fab-wrap"><button class="fab" onclick="openRecord()">＋</button></div>
     <button class="nav-item" data-tab="inv" onclick="go('inv',this)"><div class="nav-ico">🧴</div><div class="nav-lab">コスメ</div></button>
+    <button class="nav-item" data-tab="diet" onclick="go('diet',this)"><div class="nav-ico">🥗</div><div class="nav-lab">ダイエット</div></button>
   </nav>
 </div>
 
@@ -833,7 +833,7 @@ function renderHome(){
   } else pf.style.display='none';
 
   renderWeather();
-  const _hm=document.getElementById('home-mini'); if(_hm)_hm.innerHTML=miniHTML();
+  document.getElementById('home-mini').innerHTML=miniHTML();
   renderHero();
 }
 function renderHero(){
@@ -1326,6 +1326,7 @@ function openOnboarding(){
     <div class="chips" id="ob-skin" style="flex-wrap:wrap">${SKIN_TYPES.map(s=>`<div class="chip ${obSkin===s?'on':''}" onclick="obPickSkin(this,'${s}')">${s}</div>`).join('')}</div>
     <div class="label" style="margin:16px 0 8px">肌の悩み（複数OK）</div>
     <div class="chips" id="ob-con" style="flex-wrap:wrap">${CONCERNS.map(c=>`<div class="chip ${obConcerns.includes(c)?'on':''}" onclick="obToggleCon(this,'${c}')">${c}</div>`).join('')}</div>
+    <div class="field" style="margin:16px 0 14px"><label>目標体重（任意・kg）</label><input id="ob-weight" inputmode="decimal" placeholder="例：53"></div>
     <div class="field" style="margin-bottom:14px"><label>最後に生理が始まった日（任意・周期×肌に使用）</label><input id="ob-period" placeholder="例：6/1（空欄でもOK）"></div>
     <button class="btn" onclick="finishOnboarding()">✓ はじめる</button>
     <button class="btn ghost sm" style="margin-top:8px" onclick="skipOnboarding()">スキップ</button>
@@ -1542,8 +1543,10 @@ function openRecord(){
     ${o("openPhotos()",'📷','経過写真','撮って比較')}
     ${o('openDowntime()','🩹','ダウンタイム','施術ごとの経過')}
   </div>
-  <div class="label" style="margin:16px 2px 8px">コスメ</div>
+  <div class="label" style="margin:16px 2px 8px">食事・運動・コスメ</div>
   <div class="opts">
+    ${o('openLogMeal()','🍽','食事','カロリー加算')}
+    ${o('openLogWork()','🏃','運動','消費を加算')}
     ${o('openAddProduct()','🧴','コスメ追加','成分・期限')}
   </div>`);
 }
