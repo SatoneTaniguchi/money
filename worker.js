@@ -1428,10 +1428,18 @@ async function inboxIngest(env, body) {
       body._refund = true;
       if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
     }
-    const done = body._send || body._refund || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    // PayPay残高へのチャージ：「PayPay残高を10,000円チャージしました（取引番号：…）」＝資金移動（対象外）
+    const chg = t.match(/PayPay残高を\s*([\d,，]+)\s*円チャージしました/);
+    if (chg && src === "paypay_push") {
+      body.amount = chg[1];
+      if (!body.store) body.store = "PayPay残高チャージ";
+      body._charge = true;
+      if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
+    }
+    const done = body._send || body._refund || body._charge || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
     const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
-    if (!done || (!m1 && !body._send && !body._refund)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
-    if (!body._send && !body._refund) body.amount = m1[1];
+    if (!done || (!m1 && !body._send && !body._refund && !body._charge)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
+    if (!body._send && !body._refund && !body._charge) body.amount = m1[1];
     const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
     if (m2 && !body.store) body.store = m2[1].trim();
     const m3 = t.match(/(?:決済番号|取引番号|お取引番号)\s*[:：]\s*([0-9A-Za-z-]{6,})/);
