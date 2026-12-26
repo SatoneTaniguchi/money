@@ -208,6 +208,12 @@
   .cal-cell .cdots{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;justify-content:center}
   .cdot-tx{width:6px;height:6px;border-radius:50%;background:var(--red)}
   .cdot-bill{width:6px;height:6px;border-radius:50%;background:var(--blue)}
+  .cal-cell .cyen{font-size:10px;font-weight:700;color:var(--ink);text-align:center;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .cal-sum{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px;margin-bottom:10px}
+  .cal-sum>div{background:var(--card);border-radius:12px;padding:8px 6px;text-align:center}
+  .cal-sum .cs-l{font-size:9px;color:var(--sub)}
+  .cal-sum .cs-v{font-size:13px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+  .cal-note{font-size:10px;color:var(--sub);margin:8px 4px 0;line-height:1.6}
   .cal-cell .ctotal{font-size:9px;color:var(--sub);text-align:center;margin-top:1px;font-variant-numeric:tabular-nums}
   /* 日付詳細ポップオーバー */
   .day-detail{background:var(--card);border-radius:16px;padding:14px;margin-top:8px}
@@ -2610,10 +2616,17 @@ let calSelectedDay = null;
 
 function renderCalendar(c){
   const today = new Date(); today.setHours(0,0,0,0);
+  const month = state.month;
+  const startS = fiscalStartDate(month), endS = fiscalEndDate(month);   // 開始日〜次の切り替え日の前日
+  const P2 = n => String(n).padStart(2,"0");
+  const ymd = dt => dt.getFullYear()+"-"+P2(dt.getMonth()+1)+"-"+P2(dt.getDate());
+  const mk = s => { const a = s.split("-").map(Number); return new Date(a[0], a[1]-1, a[2]); };
+  const sd = mk(startS), ed = mk(endS);
+  const days = []; for(let dt = new Date(sd); dt < ed; dt.setDate(dt.getDate()+1)) days.push(new Date(dt));
 
-  // 取引をday単位でまとめる
+  // 取引を日ごとにまとめる
   const txByDay = {};
-  const s = state.summary;
+  const s = state.summary && state.summary.month === month ? state.summary : null;
   if(s && s.transactions){
     s.transactions.forEach(t=>{
       if(!t.date) return;
@@ -2621,75 +2634,74 @@ function renderCalendar(c){
       (txByDay[d] = txByDay[d]||[]).push(t);
     });
   }
-
-  // 支払日をday単位でまとめる（クレカ含む全アイテム）
+  // 支払予定（毎月◯日）を、期間内の日付に当てる
   const billsByDay = {};
-  allPaymentItems().forEach(b=>{
-    if(!b.day) return;
-    const d = new Date(calYear, calMonth, b.day);
-    if(d.getMonth()!==calMonth) return; // 月末オーバー（例:2月30日）
-    const key = calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(b.day).padStart(2,"0");
-    (billsByDay[key]=billsByDay[key]||[]).push(b);
+  const items = allPaymentItems();
+  days.forEach(dt=>{
+    const last = new Date(dt.getFullYear(), dt.getMonth()+1, 0).getDate();
+    items.forEach(b=>{
+      if(!b.day) return;
+      if(b.day === dt.getDate() || (b.day > last && dt.getDate() === last)) (billsByDay[ymd(dt)] = billsByDay[ymd(dt)]||[]).push(b);
+    });
   });
-
-  const firstDay = new Date(calYear, calMonth, 1).getDay(); // 0=Sun
-  const lastDate = new Date(calYear, calMonth+1, 0).getDate();
-  const monthStr = calYear+"年"+(calMonth+1)+"月";
+  // 立て替え・NMD・調節費用などは支出に数えない
+  const dayTotalOf = txs => txs.filter(t=> !(t.kind||"").includes("収入") && classifyLocal(t.kind, t.category)!=="ignore" && !isNMDCategory(t.category, t.kind))
+                              .reduce((a,t)=>a+t.amount,0);
+  const totals = {}; let sum = 0, maxD = null, maxV = 0, spendDays = 0;
+  days.forEach(dt=>{
+    const k = ymd(dt), v = dayTotalOf(txByDay[k]||[]);
+    totals[k] = v; sum += v;
+    if(v > 0) spendDays++;
+    if(v > maxV){ maxV = v; maxD = k; }
+  });
+  const elapsed = Math.max(1, Math.min(days.length, Math.floor((today - sd)/864e5) + 1));
+  const perDay = Math.round(sum / (today < sd ? 1 : elapsed));
+  const yen = n => "¥" + Math.round(n).toLocaleString();
 
   let html = '<div class="cal-nav">'
     + '<button id="calPrev">‹</button>'
-    + '<span class="cal-title">'+monthStr+'</span>'
+    + '<span class="cal-title">'+month+'　<span style="font-size:11px;font-weight:500;color:var(--sub)">'+(sd.getMonth()+1)+'/'+sd.getDate()+' 〜 '+(new Date(ed.getTime()-864e5).getMonth()+1)+'/'+new Date(ed.getTime()-864e5).getDate()+'</span></span>'
     + '<button id="calNext">›</button></div>';
-
+  if(!s){
+    html += '<div class="loading"><span class="spin"></span>読み込み中…</div>';
+  }else{
+    html += '<div class="cal-sum">'
+      + '<div><div class="cs-l">この月の支出</div><div class="cs-v">'+yen(sum)+'</div></div>'
+      + '<div><div class="cs-l">1日あたり</div><div class="cs-v">'+yen(perDay)+'</div></div>'
+      + '<div><div class="cs-l">いちばん使った日</div><div class="cs-v">'+(maxD ? Number(maxD.slice(5,7))+"/"+Number(maxD.slice(8))+" "+yen(maxV) : "—")+'</div></div>'
+      + '</div>';
+  }
   html += '<div class="cal-grid">';
-  ["日","月","火","水","木","金","土"].forEach(d=>{
-    html += '<div class="cal-dow">'+d+'</div>';
-  });
+  ["日","月","火","水","木","金","土"].forEach(d=>{ html += '<div class="cal-dow">'+d+'</div>'; });
+  for(let i=0;i<sd.getDay();i++) html += '<div class="cal-cell other-month" style="visibility:hidden"></div>';
 
-  // 前月の埋め
-  const prevLast = new Date(calYear, calMonth, 0).getDate();
-  for(let i=0;i<firstDay;i++){
-    const day = prevLast - firstDay + 1 + i;
-    html += '<div class="cal-cell other-month"><div class="cday">'+day+'</div></div>';
-  }
-
-  for(let d=1;d<=lastDate;d++){
-    const key = calYear+"-"+String(calMonth+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
-    const txs = txByDay[key]||[];
-    const bls = billsByDay[key]||[];
-    const isToday = (new Date(calYear,calMonth,d).getTime()===today.getTime());
+  days.forEach((dt, idx)=>{
+    const key = ymd(dt), d = dt.getDate();
+    const txs = txByDay[key]||[], bls = billsByDay[key]||[];
+    const isToday = dt.getTime()===today.getTime();
     const isSelected = (calSelectedDay===key);
-    // 立て替え・NMD・調節費用などは支出に数えない
-    const dayTotal = txs.filter(t=> !(t.kind||"").includes("収入") && classifyLocal(t.kind, t.category)!=="ignore")
-                        .reduce((s,t)=>s+t.amount,0);
+    const total = totals[key]||0;
     const hasNMD = txs.some(t=> isNMDCategory(t.category, t.kind));
-    html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+'" data-key="'+key+'">';
-    html += '<div class="cday">'+d+(d===kjSwitchDay(calYear,calMonth+1)?' <span class="sw-tag">切替</span>':'')+'</div>';
-    if(txs.length||bls.length){
-      html += '<div class="cdots">';
-      txs.slice(0,3).forEach(()=>{ html+='<span class="cdot-tx"></span>'; });
-      bls.forEach(()=>{ html+='<span class="cdot-bill"></span>'; });
-      html += '</div>';
-      if(hasNMD) html += '<div class="ctotal" style="color:var(--green);font-weight:700">🎯NMD</div>';
-      else if(dayTotal>0) html += '<div class="ctotal">'+Math.round(dayTotal/1000)+'k</div>';
-    }
+    const heat = maxV>0 && total>0 ? Math.min(0.55, 0.10 + 0.45*(total/maxV)) : 0;
+    const wd = dt.getDay();
+    const label = (idx===0 || d===1) ? (dt.getMonth()+1)+'/'+d : d;
+    html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+(wd===0?" sun":"")+(wd===6?" sat":"")+'" data-key="'+key+'"'
+      + (heat? ' style="background:rgba(255,159,180,'+heat.toFixed(2)+')"' : '')+'>';
+    html += '<div class="cday">'+label+(d===kjSwitchDay(dt.getFullYear(), dt.getMonth()+1) && key===startS ? ' <span class="sw-tag">切替</span>':'')+'</div>';
+    if(hasNMD) html += '<div class="ctotal" style="color:var(--green);font-weight:700">🎯NMD</div>';
+    if(total>0) html += '<div class="cyen">'+total.toLocaleString()+'</div>';
+    if(bls.length) html += '<div class="cdots">'+bls.map(()=>'<span class="cdot-bill"></span>').join("")+'</div>';
     html += '</div>';
-  }
-
-  // 次月の埋め
-  const used = firstDay + lastDate;
-  const remain = (7 - (used%7)) % 7;
-  for(let i=1;i<=remain;i++){
-    html += '<div class="cal-cell other-month"><div class="cday">'+i+'</div></div>';
-  }
+  });
   html += '</div>'; // cal-grid
+  html += '<div class="cal-note">数字はその日の支出（円）。色が濃いほど多く使った日です。青い点はカード・固定費の支払予定日。立て替えやNMDは数えていません。</div>';
 
   // 選択日の詳細
   if(calSelectedDay){
     const txs = txByDay[calSelectedDay]||[];
     const bls = billsByDay[calSelectedDay]||[];
     if(txs.length||bls.length){
-      html += '<div class="day-detail"><div class="dd-head">'+calSelectedDay.slice(5).replace("-","月")+'日</div>';
+      html += '<div class="day-detail"><div class="dd-head">'+calSelectedDay.slice(5).replace("-","月")+'日　支出 '+yen(totals[calSelectedDay]||0)+'</div>';
       txs.forEach(t=>{
         const inc = (t.kind||"").includes("収入");
         const nmd = isNMDCategory(t.category, t.kind);
@@ -2710,14 +2722,9 @@ function renderCalendar(c){
   }
 
   c.innerHTML = html;
-
-  c.querySelector("#calPrev").onclick = ()=>{
-    calMonth--; if(calMonth<0){calMonth=11;calYear--;} calSelectedDay=null; renderTab();
-  };
-  c.querySelector("#calNext").onclick = ()=>{
-    calMonth++; if(calMonth>11){calMonth=0;calYear++;} calSelectedDay=null; renderTab();
-  };
-  c.querySelectorAll(".cal-cell:not(.other-month)").forEach(cell=>{
+  c.querySelector("#calPrev").onclick = ()=>{ calSelectedDay=null; shiftMonth(-1); };
+  c.querySelector("#calNext").onclick = ()=>{ calSelectedDay=null; shiftMonth(1); };
+  c.querySelectorAll(".cal-cell[data-key]").forEach(cell=>{
     cell.onclick = ()=>{
       calSelectedDay = calSelectedDay===cell.dataset.key ? null : cell.dataset.key;
       renderTab();
