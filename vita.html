@@ -427,49 +427,16 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
-      <div class="greeting">おはよう。<br><em>今日の肌、整えよう。</em></div>
-      <div id="home-profile" style="display:none"></div>
-
-      <!-- 成果ヒーロー -->
-      <div class="hero">
-        <div class="hero-msg" id="hero-msg">—</div>
-        <div class="hero-row">
-          <div class="hk"><b id="hk-skin">—</b><span>肌スコア</span><i id="hk-skin-d" class="hk-d"></i></div>
-          <div class="hk"><b id="hk-weight">—</b><span>開始から</span><i id="hk-weight-d" class="hk-d"></i></div>
-          <div class="hk"><b id="hk-streak">—</b><span>連続記録</span><i id="hk-streak-d" class="hk-d"></i></div>
-        </div>
-        <div class="hero-bar"><i id="hk-goalbar"></i></div>
-        <div class="hero-foot" id="hk-goal">—</div>
+      <div class="label" style="margin-top:6px">すぐ記録</div>
+      <div class="opts" style="grid-template-columns:repeat(3,1fr)">
+        <div class="opt" onclick="openHealthLog('mental')"><div class="oi">🌤</div><b>メンタル</b><span>気分・ストレス</span></div>
+        <div class="opt" onclick="openHealthLog('belly')"><div class="oi">🫧</div><b>お腹</b><span>調子・お通じ</span></div>
+        <div class="opt" onclick="openHealthLog('body')"><div class="oi">🩺</div><b>体調</b><span>頭痛・だるさ等</span></div>
       </div>
-
-      <div class="card" onclick="go('skin')">
-        <div class="row" style="margin-bottom:14px"><div class="ctitle">今日の肌スコア</div><span class="link">スキン →</span></div>
-        <div class="score-row">
-          <svg width="98" height="98" viewBox="0 0 98 98">
-            <circle class="ring-track" cx="49" cy="49" r="40"/>
-            <circle id="home-ring" class="ring-prog" cx="49" cy="49" r="40" stroke="url(#g)" stroke-dasharray="251" stroke-dashoffset="251" transform="rotate(-90 49 49)"/>
-            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa9dc"/><stop offset="1" stop-color="#8fd3f0"/></linearGradient></defs>
-            <text id="home-num" class="ring-num" x="49" y="46" style="font-size:30px">—</text>
-            <text class="ring-cap" x="49" y="63">/ 100</text>
-          </svg>
-          <div style="flex:1">
-            <div class="score-grade" id="home-grade">—</div>
-            <div class="score-sub" id="home-delta">—</div>
-            <div class="score-note" id="home-note"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="insight">
-        <div class="tag-ai">AI ビューティ提案</div>
-        <p id="home-advice">—</p>
-      </div>
-
-      <!-- 天気・UV -->
-      <div class="card" id="home-weather"></div>
-
-      <div class="label">からだ</div>
-      <div class="mini3" id="home-mini"></div>
+      <div class="label">ここ7日</div>
+      <div class="card" id="h-week"></div>
+      <div class="label">記録</div>
+      <div id="h-list"></div>
     </section>
 
     <!-- ===== SKIN ===== -->
@@ -728,6 +695,7 @@ const state={
    {id:'p8',name:'ナイアシンアミド美容液',brand:'COSRX',cat:'skincare',type:'美容液',emo:'✨',ings:['ナイアシンアミド'],opened:null,pao:6,remaining:100}
   ],
   diet:{wStart:58.0,wNow:56.4,wGoal:53.0,target:1600,intake:1120,burnGoal:350,burn:287,pfc:{p:62,f:38,c:120}},
+  hlog:[],
   health:{sleep:7.2,deep:1.8,water:900,waterGoal:2000,steps:4821},
   workoutQueue:[
     {id:'v1',title:'朝の脂肪燃焼 10分（立ったまま）',url:'https://www.youtube.com/results?search_query=脂肪燃焼+10分',platform:'yt',mins:10,tag:'有酸素',days:['WE','SA'],done:false},
@@ -822,26 +790,24 @@ function metricRows(sc){return METRICS.map(m=>{const v=sc[m.k],c=metricColor(v);
   return `<div><div class="m-top"><span class="m-name">${m.n}</span><span class="m-val" style="color:${c}">${v}</span></div><div class="bar"><i style="background:${c}" data-w="${v}"></i></div></div>`;}).join('');}
 
 function renderHome(){
-  const L=last(),P=prev();
-  ring('home-ring','home-num',L.overall);
-  document.getElementById('home-grade').textContent=grade(L.overall);
-  const d=P?L.overall-P.overall:0, de=document.getElementById('home-delta');
-  de.className='score-sub '+(d>0?'up':d<0?'dn':'flat');
-  de.textContent=P?`${d>0?'↑ +':d<0?'↓ ':'± '}${Math.abs(d)} 前回比 ・ 肌年齢 ${L.age}歳`:`肌年齢 ${L.age}歳`;
-  const weak=[...METRICS].sort((a,b)=>L.scores[a.k]-L.scores[b.k])[0];
-  document.getElementById('home-note').textContent=`気になるのは「${weak.n}」(${L.scores[weak.k]})。`;
-  const a=weak.adv;
-  document.getElementById('home-advice').innerHTML=`肌スコアは<strong>${L.overall}</strong>（${grade(L.overall)}）。いちばんの伸びしろは<strong>${weak.n}</strong>。${a.tip} <strong>${a.ings.join('・')}</strong>がおすすめ。`;
-  // profile chip
-  const pf=document.getElementById('home-profile');
-  if(state.profile.done&&(state.profile.skinType||state.profile.concerns.length)){
-    pf.style.display='';
-    pf.innerHTML=`<span class="demo-chip" onclick="openOnboarding()" style="cursor:pointer">${state.profile.skinType?state.profile.skinType+'肌':''}${state.profile.concerns.length?' ・ '+state.profile.concerns.slice(0,3).join('/'):''} ・ 編集</span>`;
-  } else pf.style.display='none';
-
-  renderWeather();
-  document.getElementById('home-mini').innerHTML=miniHTML();
-  renderHero();
+  const L=state.hlog||[];
+  // 直近7日の流れ（メンタル・お腹の平均）
+  const days=[];for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);days.push(ymd(d));}
+  const avg=(arr,k)=>{const v=arr.filter(x=>x[k]>0).map(x=>x[k]);return v.length?v.reduce((s,x)=>s+x,0)/v.length:0;};
+  const col=v=>!v?'#e4eaf0':v>=4?'#37a37c':v>=3?'#8fd3f0':v>=2?'#e8b34a':'#d75f64';
+  const rowH=(lab,k)=>`<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:46px;font-size:11px;color:var(--faint)">${lab}</div>`+days.map(dy=>{const v=avg(L.filter(x=>x.date===dy),k);return `<div style="flex:1;height:22px;border-radius:7px;background:${col(v)};display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700">${v?v.toFixed(v%1?1:0):''}</div>`;}).join('')+`</div>`;
+  const wk=document.getElementById('h-week');
+  if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('メンタル','mental')+rowH('お腹','belly')+`<div class="lsub" style="margin-top:8px">数字は5段階（5がいちばん良い）。色が赤いほど不調です。</div>`;
+  const ls=document.getElementById('h-list');
+  if(ls){
+    if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。上のボタンか、右下の＋から記録しましょう。</div></div>';return;}
+    let cur='';
+    ls.innerHTML=L.slice(0,60).map(x=>{
+      const h=x.date!==cur?(cur=x.date,`<div class="label" style="margin:14px 2px 6px">${+x.date.slice(5,7)}/${+x.date.slice(8)}（${'日月火水木金土'[new Date(x.date+'T09:00:00').getDay()]}）</div>`):'';
+      const chips=[x.mental?`メンタル ${'😣😟😐🙂😊'[x.mental-1]} ${x.mental}`:'',x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・')].filter(Boolean);
+      return h+`<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openHealthEdit('${x.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint)"><span>${x.time||''}</span><span>✎</span></div><div style="font-size:14px;font-weight:600;margin-top:2px">${chips.join(' ／ ')||'（メモのみ）'}</div>${x.memo?`<div class="lsub" style="margin-top:4px;white-space:pre-wrap">${String(x.memo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}</div>`;
+    }).join('');
+  }
 }
 function renderHero(){
   if(!document.getElementById('hero-msg'))return;
@@ -1539,7 +1505,13 @@ function closeSheet(){document.getElementById('overlay').classList.remove('show'
 function openRecord(){
   const o=(f,i,t,d)=>`<div class="opt" onclick="${f}"><div class="oi">${i}</div><b>${t}</b><span>${d}</span></div>`;
   openSheet(`<div class="stitle">記録する</div><div class="ssub">記録はすべてここから。Notionに保存されます。</div>
-  <div class="label" style="margin:0 2px 8px">肌・からだ</div>
+  <div class="label" style="margin:0 2px 8px">メンタル・健康</div>
+  <div class="opts">
+    ${o("openHealthLog('mental')",'🌤','メンタル','気分・ストレス')}
+    ${o("openHealthLog('belly')",'🫧','お腹','調子・お通じ')}
+    ${o("openHealthLog('body')",'🩺','体調','頭痛・だるさなど')}
+  </div>
+  <div class="label" style="margin:16px 2px 8px">肌・からだ</div>
   <div class="opts">
     ${o('openAnalyze()','🔬','肌を解析','写真→スコア診断')}
     ${o('openDailyLog()','📝','ケアを記録','肌の調子・サプリ・メモ')}
@@ -2238,7 +2210,7 @@ let remoteOk=false,lastSaved='',saveBusy=false,syncErrShown=false;
 function snapJSON(){
   return JSON.stringify({v:2,products:state.products,skinLogs:state.skinLogs,diary:state.diary,diet:state.diet,
     cycle:state.cycle,supplements:state.supplements,weightHistory:state.weightHistory,weather:state.weather,
-    profile:state.profile,health:state.health,workoutQueue:state.workoutQueue,streak:state.streak,doneToday:state.doneToday});
+    profile:state.profile,health:state.health,hlog:state.hlog,workoutQueue:state.workoutQueue,streak:state.streak,doneToday:state.doneToday});
 }
 function setSync(ok,msg){
   let el=document.getElementById('sync-banner');
@@ -2258,7 +2230,7 @@ async function persist(){
 }
 function applySnap(txt){
   const d=JSON.parse(txt,(k,v)=>(typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v))?new Date(v):v);
-  ['products','skinLogs','diary','supplements','weightHistory','workoutQueue'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k];});
+  ['products','skinLogs','diary','supplements','weightHistory','workoutQueue','hlog'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k];});
   ['diet','cycle','weather','profile','health'].forEach(k=>{if(d[k]&&typeof d[k]==='object')state[k]=Object.assign(state[k]||{},d[k]);});
   if(typeof d.streak==='number')state.streak=d.streak;
   if(typeof d.doneToday==='number')state.doneToday=d.doneToday;
@@ -2346,6 +2318,56 @@ function resetData(){ if(!confirm('Notionの美容ログの「状態」を空に
   window.addEventListener('beforeunload',persist);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
 })();
+
+/* ===== メンタル・お腹・体調の記録（Notionの状態スナップショットに保存） ===== */
+let hDraft=null;
+const H_BODY=['頭痛','だるい','眠い','肩こり','むくみ','吐き気','生理痛','腰痛','寒気','動悸','食欲なし','不眠'];
+const H_BELLY=['普通','下痢','便秘','張り','痛み','ガス','胃もたれ','空腹で気持ち悪い'];
+function openHealthLog(focus){
+  const n=new Date();
+  hDraft={id:null,date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),mental:0,belly:0,bellyType:'',body:[],memo:''};
+  renderHealthSheet(focus);
+}
+function openHealthEdit(id){
+  const x=(state.hlog||[]).find(v=>v.id===id); if(!x)return;
+  hDraft=JSON.parse(JSON.stringify(x)); renderHealthSheet();
+}
+function hScale(key,cur){
+  const em=['😣','😟','😐','🙂','😊'];
+  return `<div style="display:flex;gap:8px">`+[1,2,3,4,5].map(i=>`<button class="btn ${cur===i?'':'ghost'} sm" style="flex:1;padding:10px 0;font-size:20px" onclick="hSet('${key}',${cur===i?0:i})">${em[i-1]}<div style="font-size:10px;margin-top:2px">${i}</div></button>`).join('')+`</div>`;
+}
+function hSet(k,v){hDraft[k]=v;renderHealthSheet();}
+function hTog(list,v){const a=hDraft[list];const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);renderHealthSheet();}
+function hChips(items,sel,fn){return `<div style="display:flex;flex-wrap:wrap;gap:7px">`+items.map(v=>`<button class="btn ${sel(v)?'':'ghost'} sm" style="padding:7px 12px;width:auto" onclick="${fn}('${v}')">${v}</button>`).join('')+`</div>`;}
+function renderHealthSheet(focus){
+  const d=hDraft, memo=document.getElementById('h-memo'); if(memo)d.memo=memo.value;
+  openSheet(`<div class="stitle">${d.id?'記録を編集':'記録する'}</div><div class="ssub">${d.date} ${d.time}　わかるところだけでOK</div>
+    <div class="label" style="margin:0 2px 8px">メンタル（5が良い）</div>${hScale('mental',d.mental)}
+    <div class="label" style="margin:16px 2px 8px">お腹の調子（5が良い）</div>${hScale('belly',d.belly)}
+    <div style="margin-top:10px">${hChips(H_BELLY,v=>d.bellyType===v,'hBelly')}</div>
+    <div class="label" style="margin:16px 2px 8px">体調（複数選べます）</div>${hChips(H_BODY,v=>d.body.includes(v),'hBody')}
+    <div class="label" style="margin:16px 2px 8px">メモ</div>
+    <textarea id="h-memo" rows="3" style="width:100%;box-sizing:border-box;border:1px solid var(--line,#dde5ec);border-radius:12px;padding:10px;font-size:16px;font-family:inherit" placeholder="食べたもの・ストレスの原因・睡眠など">${d.memo.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>
+    <button class="btn" style="margin-top:14px" onclick="hSave()">保存</button>
+    ${d.id?'<button class="btn ghost sm" style="margin-top:8px;color:#d75f64" onclick="hDelete()">この記録を削除</button>':''}
+    <button class="btn ghost sm" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);
+}
+function hBelly(v){hDraft.bellyType=hDraft.bellyType===v?'':v;renderHealthSheet();}
+function hBody(v){hTog('body',v);}
+function hSave(){
+  const m=document.getElementById('h-memo'); if(m)hDraft.memo=m.value.trim();
+  const d=hDraft;
+  if(!d.mental&&!d.belly&&!d.bellyType&&!d.body.length&&!d.memo){toast('どれか1つは入力してください');return;}
+  if(!d.id)d.id='h'+Date.now();
+  const L=state.hlog=state.hlog||[]; const i=L.findIndex(x=>x.id===d.id);
+  if(i<0)L.push(d);else L[i]=d;
+  L.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  closeSheet();renderHome();persist();toast('記録しました（Notionに保存）');
+}
+function hDelete(){
+  state.hlog=(state.hlog||[]).filter(x=>x.id!==hDraft.id);
+  closeSheet();renderHome();persist();toast('削除しました');
+}
 </script>
 </body>
 </html>
