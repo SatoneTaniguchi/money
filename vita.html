@@ -427,7 +427,8 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
-      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ お腹・体調を記録</button>
+      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ 記録する</button>
+      <div id="h-dt"></div>
       <div class="label" style="margin-top:18px">ここ7日</div>
       <div class="card" id="h-week"></div>
       <div class="label">記録</div>
@@ -793,14 +794,17 @@ function renderHome(){
   const rowH=(lab,k)=>`<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:46px;font-size:11px;color:var(--faint)">${lab}</div>`+days.map(dy=>{const v=avg(L.filter(x=>x.date===dy),k);return `<div style="flex:1;height:22px;border-radius:7px;background:${col(v)};display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700">${v?v.toFixed(v%1?1:0):''}</div>`;}).join('')+`</div>`;
   const wk=document.getElementById('h-week');
   if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('お腹','belly')+`<div class="lsub" style="margin-top:8px">お腹の調子の5段階（5がいちばん良い）。赤いほど不調です。メンタルは日記に記録します。</div>`;
+  const dtEl=document.getElementById('h-dt');
+  if(dtEl)dtEl.innerHTML=hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('');
   const ls=document.getElementById('h-list');
   if(ls){
     if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。上のボタンか、右下の＋から記録しましょう。</div></div>';return;}
     let cur='';
     ls.innerHTML=L.slice(0,60).map(x=>{
       const h=x.date!==cur?(cur=x.date,`<div class="label" style="margin:14px 2px 6px">${+x.date.slice(5,7)}/${+x.date.slice(8)}（${'日月火水木金土'[new Date(x.date+'T09:00:00').getDay()]}）</div>`):'';
-      const chips=[x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・')].filter(Boolean);
-      return h+`<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openHealthEdit('${x.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint)"><span>${x.time||''}</span><span>✎</span></div><div style="font-size:14px;font-weight:600;margin-top:2px">${chips.join(' ／ ')||'（メモのみ）'}</div>${x.memo?`<div class="lsub" style="margin-top:4px;white-space:pre-wrap">${String(x.memo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}</div>`;
+      const ph=((state.downtime||[]).concat(state.photos||[])).find(r=>x.phId&&r.id===x.phId);
+      const chips=[x.procedure?`🩹 ${escH(x.procedure)} Day ${hDayOf(x)}`:'',x.skin?`肌 ${'😣😟😐🙂😊'[x.skin-1]}`:'',x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・'),(x.dt||[]).join('・')].filter(Boolean);
+      return h+`<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openHealthEdit('${x.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint)"><span>${x.time||''}</span><span>✎</span></div><div style="display:flex;gap:10px;margin-top:4px">${ph&&ph.src?`<img src="${escH(ph.src)}" style="width:56px;height:74px;object-fit:cover;border-radius:9px;flex:none">`:''}<div style="font-size:14px;font-weight:600;min-width:0">${chips.join(' ／ ')||'（メモのみ）'}${x.memo?`<div class="lsub" style="margin-top:4px;white-space:pre-wrap">${String(x.memo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}</div></div></div>`;
     }).join('');
   }
 }
@@ -1126,23 +1130,35 @@ async function onPhotoPick(ev){
 
 /* ===== ダウンタイム記録（施術ごとに、日ごとの経過・メモ・写真） ===== */
 let dtFile=null;
+function hStartOf(name){
+  let s=Infinity;
+  (state.downtime||[]).forEach(r=>{if(r.procedure===name)s=Math.min(s,+r.date);});
+  (state.hlog||[]).forEach(x=>{if(x.procedure===name)s=Math.min(s,+new Date(x.date+'T09:00:00'));});
+  return s===Infinity?+today:s;
+}
+const hDayOfName=n=>Math.round((+today-hStartOf(n))/MS)+1;
+const hDayOf=x=>Math.round((+new Date(x.date+'T09:00:00')-hStartOf(x.procedure))/MS)+1;
 function dtGroups(){
-  const g={}; (state.downtime||[]).forEach(r=>{(g[r.procedure||'（名前なし）']=g[r.procedure||'（名前なし）']||[]).push(r);});
+  const g={}, hb={};
+  (state.hlog||[]).forEach(x=>{if(x.phId)hb[x.phId]=x;});
+  (state.downtime||[]).forEach(r=>{const n=r.procedure||'（名前なし）';(g[n]=g[n]||[]).push(Object.assign({},r,{h:hb[r.id]||null}));});
+  (state.hlog||[]).forEach(x=>{if(x.procedure&&!x.phId){const n=x.procedure;const d=new Date(x.date+'T09:00:00');(g[n]=g[n]||[]).push({id:'',hid:x.id,date:d,md:fmtMD(d),procedure:n,memo:x.memo||'',src:'',h:x});}});
   return Object.entries(g).map(([name,rows])=>{rows.sort((a,b)=>a.date-b.date);return {name,rows,start:rows[0].date,last:rows[rows.length-1].date};}).sort((a,b)=>b.last-a.last);
 }
 const dtDay=(start,d)=>Math.round((d-start)/MS)+1;
-function openDowntime(){
-  const gs=dtGroups();
+function openDowntime(only){
+  const gs=dtGroups().filter(g=>!only||g.name===only);
   openSheet(`<div class="stitle">ダウンタイム記録</div><div class="ssub">施術ごとに、日ごとの様子とメモ・写真を残せます。保存先はNotionです。</div>
-    <button class="btn" onclick="openDtAdd()">＋ 今日の経過を記録</button>
+    <button class="btn" onclick="openHealthLog()">＋ 今日の経過を記録</button>
     <div style="margin-top:18px">${gs.length?gs.map(g=>`
       <div class="card flat" style="margin-bottom:14px">
         <div class="row" style="margin-bottom:10px"><div class="ctitle">${escH(g.name)}</div><span class="ssub" style="margin:0">${g.start.getMonth()+1}/${g.start.getDate()}〜 ・ Day ${dtDay(g.start,g.last)}</span></div>
         ${g.rows.map(r=>`<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)">
           ${r.src?`<img src="${escH(r.src)}" alt="" style="width:72px;height:96px;object-fit:cover;border-radius:10px;flex:none" onclick="openDtPhoto('${r.id}')">`:''}
           <div style="flex:1;min-width:0"><div style="font-size:12px;color:var(--accent-d);font-weight:600">Day ${dtDay(g.start,r.date)} ・ ${r.md}</div>
+            ${r.h?`<div style="font-size:12.5px;color:var(--ink2);margin-top:3px">${[r.h.skin?'肌 '+'😣😟😐🙂😊'[r.h.skin-1]:'',r.h.belly?'お腹 '+r.h.belly+(r.h.bellyType?'・'+r.h.bellyType:''):'',(r.h.body||[]).join('・'),(r.h.dt||[]).join('・')].filter(Boolean).join(' ／ ')}</div>`:''}
             <div style="font-size:13.5px;color:var(--ink2);line-height:1.6;margin-top:3px;white-space:pre-wrap;word-break:break-word">${escH(r.memo)||'<span style="color:var(--faint)">（メモなし）</span>'}</div></div>
-          <button class="link" style="flex:none;align-self:flex-start;color:var(--faint)" onclick="dtDelete('${r.id}')">削除</button></div>`).join('')}
+          <button class="link" style="flex:none;align-self:flex-start;color:var(--faint)" onclick="${r.id?`dtDelete('${r.id}')`:`dtDeleteH('${r.hid}')`}">削除</button></div>`).join('')}
       </div>`).join(''):'<div class="empty">まだ記録がありません</div>'}</div>
     <button class="btn ghost sm" style="margin-top:6px" onclick="closeSheet()">閉じる</button>`);
 }
@@ -1180,9 +1196,10 @@ async function dtSave(){
     dtFile=null; toast('✓ 保存しました'); openDowntime();
   }catch(e){b.disabled=false;b.textContent='✓ Notionに保存';toast('保存できませんでした: '+e.message);}
 }
+function dtDeleteH(hid){if(!confirm('この記録を削除しますか？'))return;state.hlog=(state.hlog||[]).filter(x=>x.id!==hid);renderHome();persist();openDowntime();}
 async function dtDelete(id){
   if(!confirm('この記録を削除しますか？（Notionからも消えます）'))return;
-  try{await vpost('/vita/photo/delete',{id});state.downtime=state.downtime.filter(r=>r.id!==id);openDowntime();}
+  try{await vpost('/vita/photo/delete',{id});state.downtime=state.downtime.filter(r=>r.id!==id);state.hlog=(state.hlog||[]).filter(x=>x.phId!==id);renderHome();persist();openDowntime();}
   catch(e){toast('削除できませんでした: '+e.message);}
 }
 
@@ -1497,18 +1514,7 @@ function addWater(ml){state.health.water+=ml;renderDiet();renderHome();toast(`�
 function openSheet(html){document.getElementById('sheet').innerHTML='<div class="handle"></div>'+html;document.getElementById('overlay').classList.add('show');}
 function closeSheet(){document.getElementById('overlay').classList.remove('show');}
 
-function openRecord(){
-  const r=(f,i,tt)=>`<button class="btn ghost" style="display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;margin-top:8px;padding:12px 14px" onclick="${f}"><span style="font-size:20px">${i}</span><b style="font-size:14px">${tt}</b></button>`;
-  openSheet(`<div class="stitle">記録する</div>
-  <button class="btn" style="margin-top:6px" onclick="openHealthLog()">🌤 お腹・体調</button>
-  <div class="label" style="margin:16px 2px 0">そのほか</div>
-  ${r('openDowntime()','🩹','ダウンタイム')}
-  ${r('openPhotos()','📷','経過写真')}
-  ${r('openAnalyze()','🔬','肌を解析')}
-  ${r('openDailyLog()','📝','ケアを記録')}
-  ${r('openLogMeal()','🍽','食事')}
-  ${r('openLogWork()','🏃','運動')}`);
-}
+function openRecord(){openHealthLog();}
 
 /* ---- analyze (multi-stage) ---- */
 const STAGES=['顔を検出しています','肌のキメを解析中','水分・皮脂を推定中','毛穴をマッピング中','スコアを算出中'];
@@ -2304,49 +2310,83 @@ function resetData(){ if(!confirm('Notionの美容ログの「状態」を空に
   document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
 })();
 
-/* ===== メンタル・お腹・体調の記録（Notionの状態スナップショットに保存） ===== */
-let hDraft=null;
+/* ===== ひとつの記録（肌・お腹・体調・ダウンタイム・写真・メモ）。Notionに保存 ===== */
+let hDraft=null,hFile=null;
 const H_BODY=['頭痛','だるい','眠い','肩こり','むくみ','吐き気','生理痛','腰痛','寒気','動悸','食欲なし','不眠'];
-const H_BELLY=['普通','下痢','便秘','張り','痛み','ガス','胃もたれ','空腹で気持ち悪い'];
-function openHealthLog(focus){
-  const n=new Date();
-  hDraft={id:null,date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),mental:0,belly:0,bellyType:'',body:[],memo:''};
-  renderHealthSheet(focus);
+const H_BELLY=['普通','下痢','便秘','張り','痛み','ガス','胃もたれ'];
+const H_DT=['腫れ','赤み','痛み','内出血','かゆみ','皮むけ','ほてり'];
+const hAct=()=>{ // ダウンタイム中の施術（最後の記録から30日以内）
+  const g={};
+  (state.downtime||[]).forEach(r=>{if(r.procedure){const d=+r.date;g[r.procedure]=Math.max(g[r.procedure]||0,d);}});
+  (state.hlog||[]).forEach(x=>{if(x.procedure){const d=+new Date(x.date+'T09:00:00');g[x.procedure]=Math.max(g[x.procedure]||0,d);}});
+  const lim=+today-30*MS; return Object.entries(g).filter(([n,d])=>d>=lim).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+};
+function openHealthLog(){
+  const n=new Date(),act=hAct();
+  hFile=null;
+  hDraft={id:null,date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),skin:0,belly:0,bellyType:'',body:[],dt:[],procedure:act[0]||'',memo:'',phId:''};
+  renderHealthSheet();
 }
 function openHealthEdit(id){
   const x=(state.hlog||[]).find(v=>v.id===id); if(!x)return;
-  hDraft=JSON.parse(JSON.stringify(x)); renderHealthSheet();
+  hFile=null; hDraft=Object.assign({dt:[],skin:0,procedure:'',phId:''},JSON.parse(JSON.stringify(x))); renderHealthSheet();
 }
 function hScale(key,cur){
   const em=['😣','😟','😐','🙂','😊'];
-  return `<div style="display:flex;gap:8px">`+[1,2,3,4,5].map(i=>`<button class="btn ${cur===i?'':'ghost'} sm" style="flex:1;padding:10px 0;font-size:20px" onclick="hSet('${key}',${cur===i?0:i})">${em[i-1]}<div style="font-size:10px;margin-top:2px">${i}</div></button>`).join('')+`</div>`;
+  return `<div style="display:flex;gap:8px">`+[1,2,3,4,5].map(i=>`<button class="btn ${cur===i?'':'ghost'} sm" style="flex:1;padding:9px 0;font-size:19px" onclick="hSet('${key}',${cur===i?0:i})">${em[i-1]}</button>`).join('')+`</div>`;
 }
-function hSet(k,v){hDraft[k]=v;renderHealthSheet();}
-function hTog(list,v){const a=hDraft[list];const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);renderHealthSheet();}
+function hKeep(){const m=document.getElementById('h-memo');if(m)hDraft.memo=m.value;const p=document.getElementById('h-proc');if(p)hDraft.procedure=p.value.trim();}
+function hSet(k,v){hKeep();hDraft[k]=v;renderHealthSheet();}
+function hTog(list,v){hKeep();const a=hDraft[list];const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);renderHealthSheet();}
 function hChips(items,sel,fn){return `<div style="display:flex;flex-wrap:wrap;gap:7px">`+items.map(v=>`<button class="btn ${sel(v)?'':'ghost'} sm" style="padding:7px 12px;width:auto" onclick="${fn}('${v}')">${v}</button>`).join('')+`</div>`;}
-function renderHealthSheet(focus){
-  const d=hDraft, memo=document.getElementById('h-memo'); if(memo)d.memo=memo.value;
+function hBelly(v){hKeep();hDraft.bellyType=hDraft.bellyType===v?'':v;renderHealthSheet();}
+function hBody(v){hTog('body',v);}
+function hDt(v){hTog('dt',v);}
+function hProc(v){hKeep();hDraft.procedure=hDraft.procedure===v?'':v;renderHealthSheet();}
+async function hPick(ev){
+  const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f)return;
+  hKeep(); try{hFile=await compressImage(f);}catch(e){toast(e.message);return;} renderHealthSheet();
+}
+function renderHealthSheet(){
+  const d=hDraft, act=hAct(), ph=hFile?hFile.dataUrl:((state.downtime||[]).concat(state.photos||[]).find(r=>r.id===d.phId)||{}).src;
   openSheet(`<div class="stitle">${d.id?'記録を編集':'記録する'}</div><div class="ssub">${d.date} ${d.time}　わかるところだけでOK</div>
-    <div class="label" style="margin:0 2px 8px">お腹の調子（5が良い）</div>${hScale('belly',d.belly)}
-    <div style="margin-top:10px">${hChips(H_BELLY,v=>d.bellyType===v,'hBelly')}</div>
-    <div class="label" style="margin:16px 2px 8px">体調（複数選べます）</div>${hChips(H_BODY,v=>d.body.includes(v),'hBody')}
-    <div class="label" style="margin:16px 2px 8px">メモ</div>
-    <textarea id="h-memo" rows="3" style="width:100%;box-sizing:border-box;border:1px solid var(--line,#dde5ec);border-radius:12px;padding:10px;font-size:16px;font-family:inherit" placeholder="食べたもの・ストレスの原因・睡眠など">${d.memo.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>
-    <button class="btn" style="margin-top:14px" onclick="hSave()">保存</button>
-    ${d.id?'<button class="btn ghost sm" style="margin-top:8px;color:#d75f64" onclick="hDelete()">この記録を削除</button>':''}
+    <div class="label" style="margin:0 2px 8px">肌の調子</div>${hScale('skin',d.skin)}
+    <div class="label" style="margin:16px 2px 8px">お腹の調子</div>${hScale('belly',d.belly)}
+    <div style="margin-top:9px">${hChips(H_BELLY,v=>d.bellyType===v,'hBelly')}</div>
+    <div class="label" style="margin:16px 2px 8px">体調</div>${hChips(H_BODY,v=>d.body.includes(v),'hBody')}
+    <div class="label" style="margin:16px 2px 8px">ダウンタイム中の施術（なければ空のまま）</div>
+    ${act.length?hChips(act,v=>d.procedure===v,'hProc')+'<div style="height:8px"></div>':''}
+    <input id="h-proc" value="${escH(d.procedure)}" placeholder="新しい施術名（例: レーザー）" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid var(--line2);border-radius:12px;font-size:16px">
+    ${d.procedure?`<div style="margin-top:9px">${hChips(H_DT,v=>d.dt.includes(v),'hDt')}</div>`:''}
+    <div class="label" style="margin:16px 2px 8px">写真・メモ</div>
+    <input type="file" accept="image/*" id="h-file" style="display:none" onchange="hPick(event)">
+    ${ph?`<img src="${escH(ph)}" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin-bottom:8px">`:''}
+    ${d.phId&&!hFile?'':`<button class="btn ghost sm" onclick="hKeep();document.getElementById('h-file').click()">📷 ${hFile?'写真を変える':'写真を撮る／選ぶ'}</button>`}
+    <textarea id="h-memo" rows="3" style="width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--line2);border-radius:12px;padding:10px;font-size:16px;font-family:inherit" placeholder="様子・食べたもの・気づいたこと">${escH(d.memo)}</textarea>
+    <button class="btn" id="h-save" style="margin-top:14px" onclick="hSave()">保存</button>
+    ${d.id?'<button class="btn ghost sm" style="margin-top:8px;color:#d75f64" onclick="hDelete()">この記録を削除</button>':`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" onclick="openLogMeal()">🍽 食事</button><button class="btn ghost sm" onclick="openLogWork()">🏃 運動</button></div>`}
     <button class="btn ghost sm" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);
 }
-function hBelly(v){hDraft.bellyType=hDraft.bellyType===v?'':v;renderHealthSheet();}
-function hBody(v){hTog('body',v);}
-function hSave(){
-  const m=document.getElementById('h-memo'); if(m)hDraft.memo=m.value.trim();
-  const d=hDraft;
-  if(!d.belly&&!d.bellyType&&!d.body.length&&!d.memo){toast('どれか1つは入力してください');return;}
-  if(!d.id)d.id='h'+Date.now();
-  const L=state.hlog=state.hlog||[]; const i=L.findIndex(x=>x.id===d.id);
-  if(i<0)L.push(d);else L[i]=d;
-  L.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
-  closeSheet();renderHome();persist();toast('記録しました（Notionに保存）');
+async function hSave(){
+  hKeep(); const d=hDraft;
+  if(!d.skin&&!d.belly&&!d.bellyType&&!d.body.length&&!d.dt.length&&!d.memo.trim()&&!hFile){toast('どれか1つは入力してください');return;}
+  if(!remoteOk){toast('Notionにつながっていないので保存できません');return;}
+  const b=document.getElementById('h-save');b.disabled=true;b.textContent='保存中…';
+  d.memo=d.memo.trim(); if(!d.procedure)d.dt=[];
+  try{
+    if(hFile){
+      const kind=d.procedure?'downtime':'skin';
+      const meta=d.procedure?{kind,procedure:d.procedure,date:d.date,memo:d.memo,area:'face'}:{kind,area:'face',date:d.date};
+      const r=await vitaSavePhoto(hFile.blob,meta); d.phId=r.id;
+      if(d.procedure)state.downtime.push({id:r.id,date:vDate(d.date),md:fmtMD(vDate(d.date)),procedure:d.procedure,memo:d.memo,src:hFile.dataUrl});
+      else state.photos.push({id:r.id,date:vDate(d.date),md:fmtMD(vDate(d.date)),area:'face',src:hFile.dataUrl});
+    }
+    if(!d.id)d.id='h'+Date.now();
+    const L=state.hlog=state.hlog||[]; const i=L.findIndex(x=>x.id===d.id);
+    if(i<0)L.push(d);else L[i]=d;
+    L.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+    hFile=null; closeSheet();renderHome();persist();toast('✓ 記録しました');
+  }catch(e){b.disabled=false;b.textContent='保存';toast('保存できませんでした: '+e.message);}
 }
 function hDelete(){
   state.hlog=(state.hlog||[]).filter(x=>x.id!==hDraft.id);
