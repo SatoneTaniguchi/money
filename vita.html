@@ -802,7 +802,7 @@ function renderHome(){
     ls.innerHTML=L.slice(0,60).map(x=>{
       const h=x.date!==cur?(cur=x.date,`<div class="label" style="margin:14px 2px 6px">${+x.date.slice(5,7)}/${+x.date.slice(8)}（${'日月火水木金土'[new Date(x.date+'T09:00:00').getDay()]}）</div>`):'';
       const ph=((state.downtime||[]).concat(state.photos||[])).find(r=>x.phId&&r.id===x.phId);
-      const chips=[x.procedure?`🩹 ${escH(x.procedure)} Day ${hDayOf(x)}`:'',x.skin?`肌 ${'😣😟😐🙂😊'[x.skin-1]}`:'',x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・'),(x.dt||[]).join('・')].filter(Boolean);
+      const chips=[x.procedure?`🩹 ${escH(x.procedure)} Day ${hDayOf(x)}`:(ph?(ph.area==='body'?'📷 からだ':'📷 肌'):''),x.skin?`肌 ${'😣😟😐🙂😊'[x.skin-1]}`:'',x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・'),(x.dt||[]).join('・')].filter(Boolean);
       return h+`<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openHealthEdit('${x.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint)"><span>${x.time||''}</span><span>✎</span></div><div style="display:flex;gap:10px;margin-top:4px">${ph&&ph.src?`<img src="${escH(ph.src)}" style="width:56px;height:74px;object-fit:cover;border-radius:9px;flex:none">`:''}<div style="font-size:14px;font-weight:600;min-width:0">${chips.join(' ／ ')||'（メモのみ）'}${x.memo?`<div class="lsub" style="margin-top:4px;white-space:pre-wrap">${String(x.memo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}</div></div></div>`;
     }).join('');
   }
@@ -2323,12 +2323,12 @@ const hAct=()=>{ // ダウンタイム中の施術（最後の記録から30日�
 function openHealthLog(){
   const n=new Date(),act=hAct();
   hFile=null;
-  hDraft={id:null,date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),skin:0,belly:0,bellyType:'',body:[],dt:[],procedure:act[0]||'',memo:'',phId:''};
+  hDraft={id:null,date:ymd(n),time:String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),skin:0,belly:0,bellyType:'',body:[],dt:[],procedure:act[0]||'',memo:'',phId:'',area:'face'};
   renderHealthSheet();
 }
 function openHealthEdit(id){
   const x=(state.hlog||[]).find(v=>v.id===id); if(!x)return;
-  hFile=null; hDraft=Object.assign({dt:[],skin:0,procedure:'',phId:''},JSON.parse(JSON.stringify(x))); renderHealthSheet();
+  hFile=null; hDraft=Object.assign({dt:[],skin:0,procedure:'',phId:'',area:'face'},JSON.parse(JSON.stringify(x))); renderHealthSheet();
 }
 function hScale(key,cur){
   const em=['😣','😟','😐','🙂','😊'];
@@ -2341,6 +2341,7 @@ function hChips(items,sel,fn){return `<div style="display:flex;flex-wrap:wrap;ga
 function hBelly(v){hKeep();hDraft.bellyType=hDraft.bellyType===v?'':v;renderHealthSheet();}
 function hBody(v){hTog('body',v);}
 function hDt(v){hTog('dt',v);}
+function hArea(v){hKeep();hDraft.area=v;renderHealthSheet();}
 function hProc(v){hKeep();hDraft.procedure=hDraft.procedure===v?'':v;renderHealthSheet();}
 async function hPick(ev){
   const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f)return;
@@ -2361,6 +2362,7 @@ function renderHealthSheet(){
     <input type="file" accept="image/*" id="h-file" style="display:none" onchange="hPick(event)">
     ${ph?`<img src="${escH(ph)}" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin-bottom:8px">`:''}
     ${d.phId&&!hFile?'':`<button class="btn ghost sm" onclick="hKeep();document.getElementById('h-file').click()">📷 ${hFile?'写真を変える':'写真を撮る／選ぶ'}</button>`}
+    ${hFile?`<div class="ssub" style="margin:10px 0 6px">この写真は：${d.procedure?'ダウンタイム（'+escH(d.procedure)+'）':'経過写真'}</div><div style="display:flex;gap:8px"><button class="btn ${d.area==='face'?'':'ghost'} sm" onclick="hArea('face')">顔・肌</button><button class="btn ${d.area==='body'?'':'ghost'} sm" onclick="hArea('body')">からだ（お腹まわりなど）</button></div>`:''}
     <textarea id="h-memo" rows="3" style="width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--line2);border-radius:12px;padding:10px;font-size:16px;font-family:inherit" placeholder="様子・食べたもの・気づいたこと">${escH(d.memo)}</textarea>
     <button class="btn" id="h-save" style="margin-top:14px" onclick="hSave()">保存</button>
     ${d.id?'<button class="btn ghost sm" style="margin-top:8px;color:#d75f64" onclick="hDelete()">この記録を削除</button>':`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn ghost sm" onclick="openLogMeal()">🍽 食事</button><button class="btn ghost sm" onclick="openLogWork()">🏃 運動</button></div>`}
@@ -2375,10 +2377,10 @@ async function hSave(){
   try{
     if(hFile){
       const kind=d.procedure?'downtime':'skin';
-      const meta=d.procedure?{kind,procedure:d.procedure,date:d.date,memo:d.memo,area:'face'}:{kind,area:'face',date:d.date};
+      const meta=d.procedure?{kind,procedure:d.procedure,date:d.date,memo:d.memo,area:d.area||'face'}:{kind,area:d.area||'face',date:d.date};
       const r=await vitaSavePhoto(hFile.blob,meta); d.phId=r.id;
       if(d.procedure)state.downtime.push({id:r.id,date:vDate(d.date),md:fmtMD(vDate(d.date)),procedure:d.procedure,memo:d.memo,src:hFile.dataUrl});
-      else state.photos.push({id:r.id,date:vDate(d.date),md:fmtMD(vDate(d.date)),area:'face',src:hFile.dataUrl});
+      else state.photos.push({id:r.id,date:vDate(d.date),md:fmtMD(vDate(d.date)),area:d.area||'face',src:hFile.dataUrl});
     }
     if(!d.id)d.id='h'+Date.now();
     const L=state.hlog=state.hlog||[]; const i=L.findIndex(x=>x.id===d.id);
