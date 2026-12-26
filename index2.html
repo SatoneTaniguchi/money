@@ -331,6 +331,14 @@
   .sl-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
   .sl-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
   .sl-more{font-size:9px;color:var(--sub);text-align:center;line-height:12px}
+
+  .sl-week.cal2{grid-template-rows:40px repeat(3,17px) 12px}
+  .sl-week.cal2 .sl-num{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;position:relative;padding-top:2px;border-radius:6px}
+  .sl-week.cal2 .sl-num em{font-style:normal;font-size:9px;font-weight:700;color:var(--ink);letter-spacing:-.3px;line-height:12px;margin-top:1px;font-variant-numeric:tabular-nums}
+  .sl-week.cal2 .sl-num.swd{box-shadow:inset 0 -3px 0 var(--navy2)}
+  .sl-week.cal2 .sl-num.today{box-shadow:0 0 0 2px var(--navy) inset}
+  .sl-week.cal2 .sl-num.today span{background:none;color:var(--ink)}
+  .sl-week.cal2 .bdot{position:absolute;right:3px;top:4px;width:5px;height:5px;border-radius:50%;background:#4f8fd6}
   .sl-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:var(--card);border-radius:16px;padding:8px}
   .sl-dow{text-align:center;font-size:10px;color:var(--sub);padding:2px 0}
   .sl-cell{min-height:46px;border-radius:10px;padding:3px 2px;text-align:center;cursor:pointer;font-size:12px}
@@ -411,7 +419,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <button data-tab="goals">貯める</button>
     <button data-tab="list">取引</button>
     <button data-tab="calendar" aria-label="カレンダー"><span data-ic="calendar"></span></button>
-    <button data-tab="sale">お得</button>
     <button data-tab="account">口座</button>
   </div>
 
@@ -2767,30 +2774,51 @@ function renderCalendar(c){
       + '<div><div class="cs-l">いちばん使った日</div><div class="cs-v">'+(maxD ? Number(maxD.slice(5,7))+"/"+Number(maxD.slice(8))+" "+yen(maxV) : "—")+'</div></div>'
       + '</div>';
   }
-  html += '<div class="cal-grid">';
-  ["日","月","火","水","木","金","土"].forEach(d=>{ html += '<div class="cal-dow">'+d+'</div>'; });
-  for(let i=0;i<sd.getDay();i++) html += '<div class="cal-cell other-month" style="visibility:hidden"></div>';
-
-  days.forEach((dt, idx)=>{
-    const key = ymd(dt), d = dt.getDate();
-    const txs = txByDay[key]||[], bls = billsByDay[key]||[];
-    const isToday = dt.getTime()===today.getTime();
-    const isSelected = (calSelectedDay===key);
-    const total = totals[key]||0;
-    const hasNMD = txs.some(t=> isNMDCategory(t.category, t.kind));
-    const heat = maxV>0 && total>0 ? Math.min(0.55, 0.10 + 0.45*(total/maxV)) : 0;
-    const wd = dt.getDay();
-    const label = (idx===0 || d===1) ? (dt.getMonth()+1)+'/'+d : d;
-    html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+(wd===0?" sun":"")+(wd===6?" sat":"")+'" data-key="'+key+'"'
-      + (heat? ' style="background:rgba(255,159,180,'+heat.toFixed(2)+')"' : '')+'>';
-    html += '<div class="cday">'+label+'</div>'+(d===kjSwitchDay(dt.getFullYear(), dt.getMonth()+1) && key===startS ? '<div style="text-align:center;margin-top:2px"><span class="sw-tag">切替</span></div>':'');
-    if(hasNMD) html += '<div class="ctotal" style="color:var(--green);font-weight:700">🎯NMD</div>';
-    if(total>0) html += '<div class="cyen">'+total.toLocaleString()+'</div>';
-    if(bls.length) html += '<div class="cdots">'+bls.map(()=>'<span class="cdot-bill"></span>').join("")+'</div>';
+  // ── 週ごとの行：日付＋その日の支出、その下にセール等の予定バー（Googleカレンダー風）──
+  const kS = ymd(days[0]), kE = ymd(days[days.length-1]);
+  const evs = SALES.filter(x=> x.s<=kE && x.e>=kS).map(x=>({shop:x.shop,name:x.name,s:x.s,e:x.e}));
+  days.forEach(dt=>{ const key = ymd(dt); saleRecur(key).forEach(r=>{ if(r.shop==="yahoo") evs.push({shop:r.shop,name:r.name,s:key,e:key}); }); });
+  const off = sd.getDay(), weeks = Math.ceil((off+days.length)/7), MAXL = 3;
+  html += '<div class="sl-cal"><div class="sl-dowrow">' + ["日","月","火","水","木","金","土"].map(d=>'<div class="sl-dow">'+d+'</div>').join("") + '</div>';
+  for(let w=0; w<weeks; w++){
+    const i0 = Math.max(0, w*7-off), i1 = Math.min(days.length-1, w*7-off+6);
+    const k0 = ymd(days[i0]), k1 = ymd(days[i1]);
+    const colOf = key => (days.findIndex(dt=>ymd(dt)===key) + off) % 7;
+    const segs = evs.filter(x=> x.s<=k1 && x.e>=k0).sort((p,q)=> p.s<q.s?-1: p.s>q.s?1: (q.e<p.e?-1:q.e>p.e?1:0)).map(x=>{
+      const c1 = colOf(x.s<k0?k0:x.s), c2 = colOf(x.e>k1?k1:x.e);
+      return {x, c1, c2, cl:x.s<k0, cr:x.e>k1};
+    });
+    const lanes = [];
+    segs.forEach(sg=>{ let i=0; while(lanes[i] && lanes[i].some(o=> !(sg.c2<o.c1 || sg.c1>o.c2))) i++; (lanes[i]=lanes[i]||[]).push(sg); sg.lane=i; });
+    html += '<div class="sl-week cal2">';
+    for(let c=0;c<7;c++){
+      const idx = w*7-off+c;
+      if(idx<0||idx>=days.length){ html += '<div class="sl-num o" style="grid-column:'+(c+1)+';grid-row:1"></div>'; continue; }
+      const dt = days[idx], key = ymd(dt), d = dt.getDate();
+      const total = totals[key]||0, bls = billsByDay[key]||[];
+      const hasNMD = (txByDay[key]||[]).some(t=> isNMDCategory(t.category, t.kind));
+      const heat = maxV>0 && total>0 ? Math.min(0.55, 0.10 + 0.45*(total/maxV)) : 0;
+      const isSw = (key===startS);
+      const label = (idx===0 || d===1) ? (dt.getMonth()+1)+'/'+d : d;
+      html += '<div class="sl-num'+(dt.getTime()===today.getTime()?" today":"")+(key===calSelectedDay?" sel":"")+(isSw?" swd":"")+'" data-k="'+key+'" style="grid-column:'+(c+1)+';grid-row:1'
+        + (heat?';background:rgba(255,159,180,'+heat.toFixed(2)+')':'')+'"><span>'+label+'</span>'
+        + (total>0?'<em>'+total.toLocaleString()+'</em>':(hasNMD?'<em style="color:var(--green)">NMD</em>':''))
+        + (bls.length?'<b class="bdot"></b>':'')+'</div>';
+    }
+    segs.forEach(sg=>{
+      if(sg.lane>=MAXL) return;
+      const sk = sg.x.s<k0 ? k0 : sg.x.s;
+      html += '<div class="sl-bar'+(sg.cl?" cl":"")+(sg.cr?" cr":"")+'" data-k="'+sk+'" style="grid-column:'+(sg.c1+1)+' / '+(sg.c2+2)+';grid-row:'+(sg.lane+2)+';background:'+SALE_SHOPS[sg.x.shop].c+'">'+escH(sg.x.name)+'</div>';
+    });
+    for(let c=0;c<7;c++){
+      const n = segs.filter(sg=> sg.lane>=MAXL && sg.c1<=c && sg.c2>=c).length;
+      if(n) html += '<div class="sl-more" style="grid-column:'+(c+1)+';grid-row:'+(MAXL+2)+'">+'+n+'</div>';
+    }
     html += '</div>';
-  });
-  html += '</div>'; // cal-grid
-  html += '<div class="cal-note">数字はその日の支出（円）。色が濃いほど多く使った日です。青い点はカード・固定費の支払予定日。立て替えやNMDは数えていません。</div>';
+  }
+  html += '</div>';
+  html += '<div class="sl-leg">' + Object.values(SALE_SHOPS).filter(v=>v.n!=="切り替え日").map(v=>'<span><i style="background:'+v.c+'"></i>'+v.n+'</span>').join("") + '</div>';
+  html += '<div class="cal-note">日付の下の数字はその日の支出（円）。色が濃いほど多く使った日です。青い点はカード・固定費の支払予定日、紺の下線は切り替え日。色つきの帯はセール等の予定です。立て替えやNMDは数えていません。</div>';
 
   // 選択日の詳細
   if(calSelectedDay){
@@ -2817,12 +2845,28 @@ function renderCalendar(c){
     }
   }
 
+  // 選んだ日のセール／期間内のセール一覧
+  const sbadge = st => st==="ok" ? '<span class="sl-b ok">発表済み</span>' : st==="rt" ? '<span class="sl-b rt">例年この時期</span>' : '<span class="sl-b ex">予想</span>';
+  const sfmt = k => Number(k.slice(5,7))+"/"+Number(k.slice(8,10));
+  const tk = ymd(today);
+  const scard = x => '<div class="sl-item'+(x.e&&x.e<tk?" past":"")+'"><div class="bar" style="background:'+SALE_SHOPS[x.shop].c+'"></div><div><div class="n">'
+    + escH(x.name)+(x.st?sbadge(x.st):"")+'</div><div class="d">'+SALE_SHOPS[x.shop].n+(x.s?'　'+(x.s===x.e?sfmt(x.s):sfmt(x.s)+' 〜 '+sfmt(x.e)):'')+'</div>'
+    + (x.m?'<div class="m">'+escH(x.m)+'</div>':'')+'</div></div>';
+  if(calSelectedDay){
+    const sel = SALES.filter(x=> x.s<=calSelectedDay && x.e>=calSelectedDay).concat(saleRecur(calSelectedDay));
+    if(sel.length) html += '<div style="font-size:12px;font-weight:700;margin:14px 4px 0">'+sfmt(calSelectedDay)+' の予定・セール</div>' + sel.map(scard).join("");
+  }
+  const periodSales = SALES.filter(x=> x.s<=kE && x.e>=kS).sort((p,q)=> p.s<q.s?-1:p.s>q.s?1:0);
+  html += '<div style="font-size:12px;font-weight:700;margin:16px 4px 0">この期間のセール一覧</div>'
+    + (periodSales.length ? periodSales.map(scard).join("") : '<div class="empty" style="padding:14px 0">この期間に載せている予定はありません</div>');
+  html += '<div class="sl-note">・「発表済み」は公式に日程が出ているもの。「例年この時期」は毎年ほぼ同じ時期のもの。「予想」は昨年の同じ曜日からの見込みです。</div>';
+
   c.innerHTML = html;
   c.querySelector("#calPrev").onclick = ()=>{ calSelectedDay=null; shiftMonth(-1); };
   c.querySelector("#calNext").onclick = ()=>{ calSelectedDay=null; shiftMonth(1); };
-  c.querySelectorAll(".cal-cell[data-key]").forEach(cell=>{
-    cell.onclick = ()=>{
-      calSelectedDay = calSelectedDay===cell.dataset.key ? null : cell.dataset.key;
+  c.querySelectorAll(".sl-num[data-k], .sl-bar[data-k]").forEach(el=>{
+    el.onclick = ()=>{
+      calSelectedDay = calSelectedDay===el.dataset.k ? null : el.dataset.k;
       renderTab();
     };
   });
