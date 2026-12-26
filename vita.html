@@ -427,7 +427,6 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
-      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ 記録する</button>
       <div id="h-dt"></div>
       <div class="label" style="margin-top:18px">ここ7日</div>
       <div class="card" id="h-week"></div>
@@ -798,7 +797,7 @@ function renderHome(){
   if(dtEl)dtEl.innerHTML=hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('');
   const ls=document.getElementById('h-list');
   if(ls){
-    if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。上のボタンか、右下の＋から記録しましょう。</div></div>';return;}
+    if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。右下の＋から記録しましょう。</div></div>';return;}
     let cur='';
     ls.innerHTML=L.slice(0,60).map(x=>{
       const h=x.date!==cur?(cur=x.date,`<div class="label" style="margin:14px 2px 6px">${+x.date.slice(5,7)}/${+x.date.slice(8)}（${'日月火水木金土'[new Date(x.date+'T09:00:00').getDay()]}）</div>`):'';
