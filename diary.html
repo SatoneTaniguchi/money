@@ -262,7 +262,9 @@ img { display: block; }
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   box-shadow: 0 -4px 20px rgba(49,152,210,.08);
 }
-#screen-today { padding-bottom: 96px; }
+#screen-today { padding-bottom: 260px; }
+/* 入力欄の位置：下のタブの少し上（赤丸の位置）。キーボードが出ても動かさない */
+.input-panel { bottom: 112px; border: 1px solid var(--border); border-radius: 18px; max-width: 456px; width: calc(100% - 24px); }
 .input-preview { display: none; margin-bottom: 8px; }
 .input-preview.active {
   display: flex; align-items: center; gap: 8px;
@@ -2939,6 +2941,15 @@ init();
       .then(() => console.log('PWAの登録に成功しました！'))
       .catch(err => console.error('エラー:', err));
   }
+
+// 入力でキーボードが出ても画面が動かないようにする（iOSの自動スクロールを打ち消す）
+(function(){
+  const ti = document.getElementById('tweetInput');
+  if (!ti) return;
+  const reset = () => { window.scrollTo(0, 0); try { window.parent.scrollTo(0, 0); } catch (e) {} };
+  ti.addEventListener('focus', () => { reset(); setTimeout(reset, 50); setTimeout(reset, 300); });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', reset); visualViewport.addEventListener('scroll', reset); }
+})();
 </script>
 </body>
 </html>
