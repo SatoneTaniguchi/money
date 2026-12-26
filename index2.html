@@ -1209,6 +1209,16 @@ async function renderAccountTab(c){
           + '</div></div>';
       });
     });
+    const PAYFROM = [
+      ["楽天カード","楽天銀行"],["ビューカード（Suica）","福岡銀行"],["JQカード","福岡銀行"],
+      ["メルカード","東京スター銀行"],["会社ゴールド","東京スター銀行"]
+    ];
+    const CHARGE = [
+      ["PayPay（チャージ）","東京スター銀行"],["楽天ペイ","楽天カード → 楽天銀行"],["Suica（チャージ）","ビューカード → 福岡銀行"],["楽天証券（積立）","楽天カード → 楽天銀行"]
+    ];
+    const rows = a => a.map(r=>'<div class="txrow"><div class="m" style="flex:1;min-width:0">'+escH(r[0])+'</div><div class="tabular" style="font-weight:700;font-size:13px">'+escH(r[1])+'</div></div>').join("");
+    h += '<div class="acc-sec">カード代金の引き落とし先</div>' + rows(PAYFROM)
+      + '<div class="acc-sec">アプリ・チャージの支払い元</div>' + rows(CHARGE);
     c.innerHTML = h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
     renderBills($("accBills"));
   };
