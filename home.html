@@ -61,6 +61,12 @@
   .card h2 .r{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}
   .empty{font-size:12.5px;color:var(--sub);padding:4px 0}
   .err{font-size:12px;color:var(--red)}
+  .twc{margin-top:10px;border:1.5px solid var(--navy);border-radius:14px;padding:8px 10px;background:#fff}
+  .twc textarea{width:100%;box-sizing:border-box;border:none;outline:none;resize:none;font-family:inherit;font-size:15px;line-height:1.5;color:var(--navy);background:transparent;max-height:140px}
+  .twr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+  .twh{font-size:11px;color:var(--sub)}
+  .twb{border:2px solid var(--navy);background:var(--navy);color:#fff;font-family:inherit;font-weight:700;font-size:13px;border-radius:99px;padding:6px 16px;cursor:pointer}
+  .twb:disabled{opacity:.35}
   .addbtn{margin-top:8px;border:none;background:none;color:var(--navy2);font-family:inherit;font-size:12.5px;padding:4px 0;cursor:pointer}
 
   .money-total{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
@@ -122,7 +128,10 @@
     <div class="card" id="cTweet">
       <h2>💬 つぶやき<span class="r" id="tCount"></span></h2>
       <div id="tBody" class="loading">読み込み中…</div>
-      <button class="addbtn" onclick="go('diary')">＋ つぶやく</button>
+      <div class="twc">
+        <textarea id="twIn" rows="1" placeholder="いま何してる？ 思ったこと、ひとこと" oninput="twGrow()" onfocus="twGrow()"></textarea>
+        <div class="twr"><span id="twHint" class="twh"></span><button id="twBtn" class="twb" onclick="twPost()" disabled>つぶやく</button></div>
+      </div>
     </div>
 
     <div class="card dy" id="cDiary">
@@ -289,6 +298,42 @@ async function loadMoney(ds, my){
 function budgetLine(s){
   if (!s || !(s.budget > 0)) return '';
   return '<div class="budget">今月の予算 ' + yen(s.budget) + ' のうち、残り <b class="tabular" style="color:' + (s.budgetRemaining < 0 ? 'var(--red)' : 'var(--green)') + '">' + yen(s.budgetRemaining) + '</b></div>';
+}
+
+
+// つぶやきをこの画面のまま書く（画面は移らない。送信と同時に一覧へ出し、裏でNotionに保存）
+function twGrow(){
+  const t = document.getElementById('twIn'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px';
+  document.getElementById('twBtn').disabled = !t.value.trim();
+  document.getElementById('twHint').textContent = day !== todayStr() ? '今の時刻で保存されます（今日の分に入ります）' : '';
+}
+let twBusy = false;
+async function twPost(){
+  if (twBusy) return;
+  const t = document.getElementById('twIn'), text = t.value.trim();
+  if (!text) return;
+  twBusy = true;
+  const btn = document.getElementById('twBtn'); btn.disabled = true;
+  const now = new Date();
+  const tb = document.getElementById('tBody');
+  if (day === todayStr()){
+    if (tb.querySelector('.empty')) tb.innerHTML = '';
+    tb.className = '';
+    tb.insertAdjacentHTML('beforeend', '<div class="tw" id="twPending" style="opacity:.55"><div class="t tabular">' + now.getHours() + ':' + pad(now.getMinutes()) + '</div><div class="b">' + esc(text) + ' <small>（保存中…）</small></div></div>');
+  }
+  t.value = ''; twGrow();
+  try {
+    const r = await fetch(DIARY_API + '/tweet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
+    const p = document.getElementById('twPending'); if (p){ p.style.opacity = ''; p.removeAttribute('id'); const s = p.querySelector('small'); if (s) s.remove(); }
+    if (day !== todayStr()) setDay(todayStr()); else loadTweets(day, seq);
+    try { Object.keys(localStorage).filter(k => k.indexOf('kk:dy:') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  } catch (e) {
+    const p = document.getElementById('twPending'); if (p){ p.style.opacity = ''; p.querySelector('small').textContent = '（保存できませんでした：' + e.message + '）'; p.querySelector('small').style.color = 'var(--red)'; p.removeAttribute('id'); }
+    t.value = text; twGrow();
+  }
+  twBusy = false;
 }
 
 // つぶやき
