@@ -764,13 +764,13 @@ img { display: block; }
   </div>
   <div class="tabs">
     <button class="tab active" data-tab="today"    onclick="switchTab('today',this)">📝 今日</button>
+    <button class="tab"        data-tab="diary"    onclick="switchTab('diary',this)">📚 日記一覧</button>
     <button class="tab"        data-tab="logentry" onclick="switchTab('logentry',this)">✍️ 日記入力</button>
     <button class="tab-more-btn" id="tabMoreBtn" onclick="toggleTabDropdown()">···</button>
   </div>
   <!-- ドロップダウン -->
   <div class="tab-dropdown" id="tabDropdown">
     <button class="tab-dropdown-item" data-tab="review"  onclick="switchTabDropdown('review',this)">🌙 夜レビュー</button>
-    <button class="tab-dropdown-item" data-tab="diary"   onclick="switchTabDropdown('diary',this)">📚 日記一覧</button>
     <button class="tab-dropdown-item" data-tab="graph"   onclick="switchTabDropdown('graph',this)">📈 感情グラフ</button>
   </div>
 </div>
