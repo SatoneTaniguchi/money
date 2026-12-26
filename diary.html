@@ -1350,7 +1350,15 @@ function parseNotionTweet(page) {
 
 // ─── Timeline scroll ──────────────────────────────────────────────────────────
 function scrollTimelineToBottom() {
-  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  // 最後のつぶやきが見えるぶんだけ動かす（余白ごと下まで飛ばさない）
+  try {
+    const tl = document.getElementById('timeline');
+    const last = tl && tl.lastElementChild;
+    if (!last) return;
+    const r = last.getBoundingClientRect();
+    const limit = window.innerHeight - 280;      // 下の入力欄の分
+    if (r.bottom > limit) window.scrollBy(0, r.bottom - limit);
+  } catch (e) {}
 }
 
 // ─── Timeline render ──────────────────────────────────────────────────────────
@@ -2946,7 +2954,7 @@ init();
 (function(){
   const ti = document.getElementById('tweetInput');
   if (!ti) return;
-  const reset = () => { window.scrollTo(0, 0); try { window.parent.scrollTo(0, 0); } catch (e) {} };
+  const reset = () => { if (document.activeElement !== ti) return; try { window.parent.scrollTo(0, 0); } catch (e) {} };
   ti.addEventListener('focus', () => { reset(); setTimeout(reset, 50); setTimeout(reset, 300); });
   if (window.visualViewport) { visualViewport.addEventListener('resize', reset); visualViewport.addEventListener('scroll', reset); }
 })();
