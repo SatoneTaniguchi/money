@@ -2950,6 +2950,26 @@ init();
   ti.addEventListener('focus', () => { reset(); setTimeout(reset, 50); setTimeout(reset, 300); });
   if (window.visualViewport) { visualViewport.addEventListener('resize', reset); visualViewport.addEventListener('scroll', reset); }
 })();
+
+// キーボードが出たら入力欄をぽんっと上へ（iOSは画面が自動で上がらないため自分で持ち上げる）
+(function(){
+  const panel = document.getElementById('inputPanel'), ti = document.getElementById('tweetInput');
+  if (!panel || !ti) return;
+  panel.style.transition = 'bottom .22s cubic-bezier(.2,1.3,.4,1)';
+  const P = (function(){ try { void window.parent.innerHeight; return window.parent; } catch (e) { return window; } })();
+  function adjust(){
+    const vv = P.visualViewport;
+    const kb = vv ? Math.max(0, P.innerHeight - vv.height - vv.offsetTop) : 0;
+    if (kb > 100 && document.activeElement === ti){
+      let T = 0;
+      try { const fr = window.frameElement; if (fr) T = Math.max(0, P.innerHeight - fr.getBoundingClientRect().bottom); } catch (e) {}
+      panel.style.bottom = Math.max(8, kb - T + 8) + 'px';
+    } else panel.style.bottom = '';
+  }
+  ti.addEventListener('focus', () => { adjust(); setTimeout(adjust, 120); setTimeout(adjust, 350); setTimeout(adjust, 700); });
+  ti.addEventListener('blur', () => { panel.style.bottom = ''; });
+  if (P.visualViewport){ P.visualViewport.addEventListener('resize', adjust); P.visualViewport.addEventListener('scroll', adjust); }
+})();
 </script>
 </body>
 </html>
