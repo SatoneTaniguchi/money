@@ -270,6 +270,12 @@ img { display: block; }
   font-size: 30px; line-height: 1; display: flex; align-items: center; justify-content: center;
   box-shadow: 3px 3px 0 var(--text); cursor: pointer; }
 .fab-add:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--text); }
+/* 2026-12-26 今日: 一覧だけがスクロール、入力欄は一覧の下に置く（かぶらない） */
+#screen-today.active { display:flex; flex-direction:column; overflow:hidden; padding-bottom:0; }
+#screen-today .today-sticky-top { flex:none; position:static; }
+#screen-today .timeline { flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:10px; }
+#screen-today .input-panel { position:static !important; transform:none !important; left:auto !important; bottom:auto !important;
+  width:auto !important; max-width:none !important; margin:8px 12px 0 !important; flex:none; }
 .input-preview { display: none; margin-bottom: 8px; }
 .input-preview.active {
   display: flex; align-items: center; gap: 8px;
@@ -1264,6 +1270,7 @@ function switchTab(name, btn) {
 
   document.getElementById('inputPanel').style.display = name === 'today' ? '' : 'none';
 
+  if (name === 'today') requestAnimationFrame(() => { layoutToday(0); scrollTimelineToBottom(); });
   if (name === 'logentry') initLogEntry();
   if (name === 'diary')    reloadDiaryView();
   if (name === 'graph')    loadGraphData();
@@ -1356,16 +1363,17 @@ function parseNotionTweet(page) {
 
 // ─── Timeline scroll ──────────────────────────────────────────────────────────
 function scrollTimelineToBottom() {
-  // 最後のつぶやきが見えるぶんだけ動かす（余白ごと下まで飛ばさない）
-  try {
-    const tl = document.getElementById('timeline');
-    const last = tl && tl.lastElementChild;
-    if (!last) return;
-    const r = last.getBoundingClientRect();
-    const limit = window.innerHeight - 280;      // 下の入力欄の分
-    if (r.bottom > limit) window.scrollBy(0, r.bottom - limit);
-  } catch (e) {}
+  const tl = document.getElementById('timeline');
+  if (tl) tl.scrollTop = tl.scrollHeight;
 }
+function layoutToday(extra) {
+  const sc = document.getElementById('screen-today');
+  if (!sc || !sc.classList.contains('active')) return;
+  const top = sc.getBoundingClientRect().top + window.scrollY;
+  sc.style.height = Math.max(280, window.innerHeight - top - 104 - (extra || 0)) + 'px';
+}
+window.addEventListener('resize', () => layoutToday(window.__kbExtra || 0));
+window.addEventListener('load', () => { layoutToday(0); scrollTimelineToBottom(); });
 
 // ─── Timeline render ──────────────────────────────────────────────────────────
 function renderTimeline() {
@@ -2999,19 +3007,23 @@ init();
 (function(){
   const panel = document.getElementById('inputPanel'), ti = document.getElementById('tweetInput');
   if (!panel || !ti) return;
-  panel.style.transition = 'bottom .22s cubic-bezier(.2,1.3,.4,1)';
+  document.getElementById('screen-today').style.transition = 'height .22s cubic-bezier(.2,1.3,.4,1)';
   const P = (function(){ try { void window.parent.innerHeight; return window.parent; } catch (e) { return window; } })();
   function adjust(){
     const vv = P.visualViewport;
     const kb = vv ? Math.max(0, P.innerHeight - vv.height - vv.offsetTop) : 0;
+    let extra = 0;
     if (kb > 100 && document.activeElement === ti){
       let T = 0;
       try { const fr = window.frameElement; if (fr) T = Math.max(0, P.innerHeight - fr.getBoundingClientRect().bottom); } catch (e) {}
-      panel.style.bottom = Math.max(8, kb - T + 8) + 'px';
-    } else panel.style.bottom = '';
+      extra = Math.max(0, kb - T + 8 - 104);
+    }
+    window.__kbExtra = extra;
+    layoutToday(extra);
+    if (extra) scrollTimelineToBottom();
   }
   ti.addEventListener('focus', () => { adjust(); setTimeout(adjust, 120); setTimeout(adjust, 350); setTimeout(adjust, 700); });
-  ti.addEventListener('blur', () => { panel.style.bottom = ''; });
+  ti.addEventListener('blur', () => { window.__kbExtra = 0; layoutToday(0); });
   if (P.visualViewport){ P.visualViewport.addEventListener('resize', adjust); P.visualViewport.addEventListener('scroll', adjust); }
 })();
 </script>
