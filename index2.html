@@ -1221,7 +1221,7 @@ async function renderAccountTab(c){
 function payNote(name){
   const n = String(name||"");
   if(/楽天カード/.test(n)) return "引き落とし：楽天銀行";
-  if(/JQ|エポス/.test(n)) return "引き落とし：福岡銀行";
+  if(/JQ|エポス/.test(n)) return "引き落とし：楽天銀行";
   if(/ビック|ビュー|[Ss]uica|スイカ/.test(n) && /カード/.test(n)) return "引き落とし：福岡銀行";
   if(/メルカード|会社ゴールド/.test(n)) return "引き落とし：東京スター銀行";
   if(/PayPay/.test(n) && !/カード/.test(n)) return "チャージ元：東京スター銀行";
