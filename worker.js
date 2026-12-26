@@ -991,8 +991,9 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
 // ============================================================
 const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
+const VITA_DB = "44261552809a814586b0deb9c102ff13";   // 美容ログ
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?)$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?|vita\/(state|photos|photo|photo\/delete))$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -1350,6 +1351,89 @@ async function diaryFetch(request, env, url) {
           }
         }
         return cors(JSON.stringify(d1));
+      }
+
+      // ── 美容ログ（状態JSON・経過写真・ダウンタイム記録）────────────────────────
+      if (path.startsWith("/vita/")) {
+        const KEY = NOTION_DIARY_KEY, DB = VITA_DB;
+        const hdr = { "Authorization": `Bearer ${KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+        const rtext = (s) => ({ rich_text: s ? [{ text: { content: String(s).slice(0, 1900) } }] : [] });
+        const findState = async () => {
+          const q = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY,
+            { filter: { property: "種類", select: { equals: "状態" } }, page_size: 1 });
+          return q.results && q.results[0] ? q.results[0].id : null;
+        };
+        if (path === "/vita/state" && request.method === "GET") {
+          const id = await findState();
+          if (!id) return cors(JSON.stringify({ state: null }));
+          let text = "", cur;
+          do {
+            const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100${cur ? "&start_cursor=" + cur : ""}`, { headers: hdr });
+            const d = await r.json();
+            for (const b of (d.results || [])) if (b.type === "code") text += (b.code.rich_text || []).map(t => t.plain_text).join("");
+            cur = d.has_more ? d.next_cursor : null;
+          } while (cur);
+          return cors(JSON.stringify({ state: text || null }));
+        }
+        if (path === "/vita/state" && request.method === "POST") {
+          const { json } = await request.json();
+          if (typeof json !== "string") return cors(JSON.stringify({ error: "json が必要です" }), 400);
+          let id = await findState();
+          if (!id) {
+            const c = await notionPost("https://api.notion.com/v1/pages", KEY, { parent: { database_id: DB },
+              properties: { "名前": { title: [{ text: { content: "vita-state（美容アプリの状態。直接は編集しないでください）" } }] }, "種類": { select: { name: "状態" } } } });
+            id = c.id;
+          } else {
+            const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100`, { headers: hdr });
+            const d = await r.json();
+            for (const b of (d.results || [])) await fetch(`https://api.notion.com/v1/blocks/${b.id}`, { method: "DELETE", headers: hdr });
+          }
+          const chunks = []; for (let i = 0; i < json.length; i += 2000) chunks.push(json.slice(i, i + 2000));
+          const blocks = [];
+          for (let i = 0; i < chunks.length; i += 90) blocks.push({ object: "block", type: "code",
+            code: { language: "json", rich_text: chunks.slice(i, i + 90).map(c => ({ type: "text", text: { content: c } })) } });
+          for (let i = 0; i < blocks.length; i += 50)
+            await fetch(`https://api.notion.com/v1/blocks/${id}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: blocks.slice(i, i + 50) }) });
+          return cors(JSON.stringify({ ok: true, size: json.length }));
+        }
+        if (path === "/vita/photos" && request.method === "GET") {
+          const out = []; let cur;
+          do {
+            const q = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
+              filter: { or: [{ property: "種類", select: { equals: "写真" } }, { property: "種類", select: { equals: "ダウンタイム" } }] },
+              sorts: [{ property: "日付", direction: "descending" }], page_size: 100, ...(cur ? { start_cursor: cur } : {}) });
+            for (const p of q.results) {
+              const pr = p.properties, f = (pr["写真"]?.files || [])[0];
+              out.push({ id: p.id, kind: pr["種類"]?.select?.name || "", date: pr["日付"]?.date?.start || "", area: pr["部位"]?.select?.name || "",
+                procedure: (pr["施術名"]?.rich_text || []).map(t => t.plain_text).join(""), memo: (pr["メモ"]?.rich_text || []).map(t => t.plain_text).join(""),
+                url: f ? (f.file?.url || f.external?.url || "") : "" });
+            }
+            cur = q.has_more ? q.next_cursor : null;
+          } while (cur && out.length < 600);
+          return cors(JSON.stringify({ results: out }));
+        }
+        if (path === "/vita/photo" && request.method === "POST") {
+          const p = await request.json();
+          const kind = p.kind === "downtime" ? "ダウンタイム" : "写真";
+          const props = {
+            "名前": { title: [{ text: { content: (p.procedure ? p.procedure + " " : "") + (p.date || "") } }] },
+            "種類": { select: { name: kind } },
+            "日付": { date: { start: String(p.date || "").slice(0, 10) } },
+            "部位": p.area === "body" ? { select: { name: "からだ" } } : { select: { name: "顔" } },
+            "施術名": rtext(p.procedure), "メモ": rtext(p.memo),
+          };
+          if (p.fileId) props["写真"] = { files: [{ type: "file_upload", name: "photo.jpg", file_upload: { id: p.fileId } }] };
+          const c = await notionPost("https://api.notion.com/v1/pages", KEY, { parent: { database_id: DB }, properties: props });
+          const f = (c.properties["写真"]?.files || [])[0];
+          return cors(JSON.stringify({ id: c.id, url: f ? (f.file?.url || "") : "" }));
+        }
+        if (path === "/vita/photo/delete" && request.method === "POST") {
+          const { id } = await request.json();
+          if (!/^[a-f0-9\-]{32,36}$/.test(String(id || ""))) return cors(JSON.stringify({ error: "id が不正です" }), 400);
+          await fetch(`https://api.notion.com/v1/pages/${id}`, { method: "PATCH", headers: hdr, body: JSON.stringify({ archived: true }) });
+          return cors(JSON.stringify({ ok: true }));
+        }
+        return cors(JSON.stringify({ error: "not found" }), 404);
       }
 
       // ── 5d. 週・月・年へ未紐づけの日記をまとめて紐づける POST /diary/relink ──────────

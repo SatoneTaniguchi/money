@@ -497,6 +497,7 @@
         <div class="lrow" onclick="openCalendar()"><div class="lico">📅</div><div class="linfo"><div class="lname">記録カレンダー</div><div class="lsub">連続日数・記録した日</div></div><span style="color:var(--faint)">›</span></div>
         <div class="lrow" onclick="openCycle()"><div class="lico">📊</div><div class="linfo"><div class="lname">周期 × 肌</div><div class="lsub">生理と肌調子の関係グラフ</div></div><span style="color:var(--faint)">›</span></div>
         <div class="lrow" onclick="openPhotos()"><div class="lico">📷</div><div class="linfo"><div class="lname">経過写真</div><div class="lsub">ビフォーアフター比較</div></div><span style="color:var(--faint)">›</span></div>
+        <div class="lrow" onclick="openDowntime()"><div class="lico">🩹</div><div class="linfo"><div class="lname">ダウンタイム記録</div><div class="lsub">施術ごとの経過・メモ・写真</div></div><span style="color:var(--faint)">›</span></div>
         <div class="lrow" onclick="openInsight()"><div class="lico">🔍</div><div class="linfo"><div class="lname">振り返り</div><div class="lsub">好調/不調の要因（コスメ・サプリ）</div></div><span style="color:var(--faint)">›</span></div>
         <div class="lrow" onclick="openDict()"><div class="lico">📖</div><div class="linfo"><div class="lname">成分辞典</div><div class="lsub">成分の効能・併用注意を調べる</div></div><span style="color:var(--faint)">›</span></div>
       </div>
@@ -725,20 +726,14 @@ const state={
   diary:[],
   cycle:{starts:[dayAgo(24),dayAgo(52),dayAgo(80)],len:28,dur:5},
   supplements:[{id:'su1',name:'ビタミンC',emo:'🍊'},{id:'su2',name:'亜鉛',emo:'⚙️'},{id:'su3',name:'ビオチン',emo:'💊'},{id:'su4',name:'鉄',emo:'🩸'},{id:'su5',name:'NMN',emo:'✨'},{id:'su6',name:'乳酸菌',emo:'🦠'}],
-  photos:[]
+  photos:[], downtime:[]
 };
 /* skin diary seed (newest first) */
 (function(){const D=(n,am,pm,cond,memo,supp)=>({id:'d'+n,date:dayAgo(n),md:fmtMD(dayAgo(n)),am,pm,cond,memo:memo||'',supp:supp||[]});
  state.diary=[D(0,['p1','p2'],['p1','p3'],['調子いい'],'',['su1','su6']),D(1,['p1','p2'],['p1','p3','p5'],['調子いい'],'',['su1','su6']),D(2,['p1','p2','p4'],['p1','p3'],['皮脂・テカリ'],'',['su1']),
   D(3,['p1','p2'],['p1','p3','p5'],['ニキビ','赤み'],'生理前・寝不足。新しい夜の美容液を使い始めた',['su1']),D(4,['p1'],['p1','p5'],['乾燥'],'',['su1','su4']),
   D(5,['p1','p2','p4'],['p1','p3'],['調子いい'],'',['su1','su6']),D(6,['p1','p2'],['p1','p3'],['毛穴'],'',['su1'])];})();
-(function(){state.photos=[
-  {id:'ph1',date:dayAgo(60),md:fmtMD(dayAgo(60)),area:'face',src:svgPhoto('顔 60日前',330)},
-  {id:'ph2',date:dayAgo(30),md:fmtMD(dayAgo(30)),area:'face',src:svgPhoto('顔 30日前',280)},
-  {id:'ph3',date:dayAgo(2),md:fmtMD(dayAgo(2)),area:'face',src:svgPhoto('顔 2日前',250)},
-  {id:'pb1',date:dayAgo(56),md:fmtMD(dayAgo(56)),area:'body',src:svgPhoto('からだ 56日前',200)},
-  {id:'pb2',date:dayAgo(3),md:fmtMD(dayAgo(3)),area:'body',src:svgPhoto('からだ 3日前',160)}
-];})();
+
 /* weight history (ヘルスケア連携想定。古い→新しい) */
 (function(){const w=[58.0,57.8,57.9,57.5,57.3,57.4,57.0,56.8,56.9,56.6,56.5,56.4];
   state.weightHistory=w.map((kg,i)=>({date:dayAgo((w.length-1-i)*3),kg}));})();
@@ -1112,7 +1107,7 @@ function svgPhoto(label,h){
 let cmpA=null,cmpB=null,photoArea='face';
 function openPhotos(area){
   photoArea=area==='body'?'body':'face';cmpA=null;cmpB=null;
-  openSheet(`<div class="stitle">経過写真</div><div class="ssub">同じ条件（明るさ・角度）で撮ると比較しやすい。写真は端末内のデモ保存です。</div>
+  openSheet(`<div class="stitle">経過写真</div><div class="ssub">同じ条件（明るさ・角度）で撮ると比較しやすい。写真はNotionに保存されます。</div>
     <input type="file" accept="image/*" capture="user" id="photo-input" style="display:none" onchange="onPhotoPick(event)">
     <div class="chips" style="margin-bottom:14px">
       <div class="chip ${photoArea==='face'?'on':''}" id="pa-face" onclick="setPhotoArea('face')">🙂 顔</div>
@@ -1147,11 +1142,79 @@ function renderPhotos(){
   } else cmp.innerHTML=`<div class="empty">${photoArea==='face'?'顔':'からだ'}の写真が2枚以上あると、ここで比較できます</div>`;
 }
 function setCmp(id){if(cmpB===id)return;cmpA=cmpB;cmpB=id;renderPhotos();}
-function onPhotoPick(ev){
-  const f=ev.target.files&&ev.target.files[0]; if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{const p={id:'ph'+Math.random().toString(36).slice(2,8),date:new Date(today),md:fmtMD(today),area:photoArea,src:r.result};state.photos.push(p);cmpB=p.id;renderPhotos();toast('✓ 写真を追加しました');};
-  r.readAsDataURL(f);
+async function onPhotoPick(ev){
+  const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f)return;
+  if(!remoteOk){toast('Notionにつながっていないので保存できません');return;}
+  try{
+    const {blob,dataUrl}=await compressImage(f);
+    const p={id:'tmp'+Math.random().toString(36).slice(2,8),date:new Date(today),md:fmtMD(today),area:photoArea,src:dataUrl};
+    state.photos.push(p);cmpB=p.id;renderPhotos();toast('保存中…');
+    try{const r=await vitaSavePhoto(blob,{kind:'skin',area:photoArea,date:ymd(today)});
+      if(cmpB===p.id)cmpB=r.id; p.id=r.id; renderPhotos(); toast('✓ 写真をNotionに保存しました');}
+    catch(e){state.photos=state.photos.filter(x=>x!==p);renderPhotos();toast('保存できませんでした: '+e.message);}
+  }catch(e){toast(e.message);}
+}
+
+/* ===== ダウンタイム記録（施術ごとに、日ごとの経過・メモ・写真） ===== */
+let dtFile=null;
+function dtGroups(){
+  const g={}; (state.downtime||[]).forEach(r=>{(g[r.procedure||'（名前なし）']=g[r.procedure||'（名前なし）']||[]).push(r);});
+  return Object.entries(g).map(([name,rows])=>{rows.sort((a,b)=>a.date-b.date);return {name,rows,start:rows[0].date,last:rows[rows.length-1].date};}).sort((a,b)=>b.last-a.last);
+}
+const dtDay=(start,d)=>Math.round((d-start)/MS)+1;
+function openDowntime(){
+  const gs=dtGroups();
+  openSheet(`<div class="stitle">ダウンタイム記録</div><div class="ssub">施術ごとに、日ごとの様子とメモ・写真を残せます。保存先はNotionです。</div>
+    <button class="btn" onclick="openDtAdd()">＋ 今日の経過を記録</button>
+    <div style="margin-top:18px">${gs.length?gs.map(g=>`
+      <div class="card flat" style="margin-bottom:14px">
+        <div class="row" style="margin-bottom:10px"><div class="ctitle">${escH(g.name)}</div><span class="ssub" style="margin:0">${g.start.getMonth()+1}/${g.start.getDate()}〜 ・ Day ${dtDay(g.start,g.last)}</span></div>
+        ${g.rows.map(r=>`<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)">
+          ${r.src?`<img src="${escH(r.src)}" alt="" style="width:72px;height:96px;object-fit:cover;border-radius:10px;flex:none" onclick="openDtPhoto('${r.id}')">`:''}
+          <div style="flex:1;min-width:0"><div style="font-size:12px;color:var(--accent-d);font-weight:600">Day ${dtDay(g.start,r.date)} ・ ${r.md}</div>
+            <div style="font-size:13.5px;color:var(--ink2);line-height:1.6;margin-top:3px;white-space:pre-wrap;word-break:break-word">${escH(r.memo)||'<span style="color:var(--faint)">（メモなし）</span>'}</div></div>
+          <button class="link" style="flex:none;align-self:flex-start;color:var(--faint)" onclick="dtDelete('${r.id}')">削除</button></div>`).join('')}
+      </div>`).join(''):'<div class="empty">まだ記録がありません</div>'}</div>
+    <button class="btn ghost sm" style="margin-top:6px" onclick="closeSheet()">閉じる</button>`);
+}
+const escH=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function openDtPhoto(id){const r=(state.downtime||[]).find(x=>x.id===id);if(!r||!r.src)return;
+  openSheet(`<img src="${escH(r.src)}" style="width:100%;border-radius:16px;display:block"><div class="ssub" style="margin-top:10px">${escH(r.procedure)} ・ ${r.md}<br>${escH(r.memo)}</div><button class="btn ghost sm" onclick="openDowntime()">もどる</button>`);}
+function openDtAdd(){
+  dtFile=null;
+  const names=[...new Set((state.downtime||[]).map(r=>r.procedure).filter(Boolean))];
+  openSheet(`<div class="stitle">経過を記録</div><div class="ssub">同じ施術名で続けて記録すると、Dayが自動でつきます。</div>
+    <div class="label">施術名</div><input id="dt-name" list="dt-names" placeholder="例: ヒアルロン酸 / レーザー" style="width:100%;padding:12px;border:1px solid var(--line2);border-radius:12px;margin:6px 0 12px">
+    <datalist id="dt-names">${names.map(n=>`<option value="${escH(n)}">`).join('')}</datalist>
+    <div class="label">日付</div><input id="dt-date" type="date" value="${ymd(today)}" style="width:100%;padding:12px;border:1px solid var(--line2);border-radius:12px;margin:6px 0 12px">
+    <div class="label">様子・メモ（腫れ・赤み・痛み・内出血など）</div><textarea id="dt-memo" rows="4" style="width:100%;padding:12px;border:1px solid var(--line2);border-radius:12px;margin:6px 0 12px"></textarea>
+    <input type="file" accept="image/*" id="dt-file" style="display:none" onchange="dtPick(event)">
+    <div id="dt-prev" style="margin-bottom:10px"></div>
+    <button class="btn ghost sm" onclick="document.getElementById('dt-file').click()">📷 写真を選ぶ／撮る</button>
+    <button class="btn" id="dt-save" style="margin-top:10px" onclick="dtSave()">✓ Notionに保存</button>
+    <button class="btn ghost sm" style="margin-top:8px" onclick="openDowntime()">やめる</button>`);
+}
+async function dtPick(ev){
+  const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f)return;
+  try{dtFile=await compressImage(f);document.getElementById('dt-prev').innerHTML=`<img src="${dtFile.dataUrl}" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px">`;}
+  catch(e){toast(e.message);}
+}
+async function dtSave(){
+  if(!remoteOk){toast('Notionにつながっていないので保存できません');return;}
+  const name=document.getElementById('dt-name').value.trim(), date=document.getElementById('dt-date').value, memo=document.getElementById('dt-memo').value.trim();
+  if(!name){toast('施術名を入れてください');return;} if(!date){toast('日付を入れてください');return;}
+  if(!memo&&!dtFile){toast('メモか写真を入れてください');return;}
+  const b=document.getElementById('dt-save');b.disabled=true;b.textContent='保存中…';
+  try{
+    const r=await vitaSavePhoto(dtFile?dtFile.blob:null,{kind:'downtime',procedure:name,date,memo,area:'face'});
+    state.downtime.push({id:r.id,date:vDate(date),md:fmtMD(vDate(date)),procedure:name,memo,src:dtFile?dtFile.dataUrl:''});
+    dtFile=null; toast('✓ 保存しました'); openDowntime();
+  }catch(e){b.disabled=false;b.textContent='✓ Notionに保存';toast('保存できませんでした: '+e.message);}
+}
+async function dtDelete(id){
+  if(!confirm('この記録を削除しますか？（Notionからも消えます）'))return;
+  try{await vpost('/vita/photo/delete',{id});state.downtime=state.downtime.filter(r=>r.id!==id);openDowntime();}
+  catch(e){toast('削除できませんでした: '+e.message);}
 }
 
 /* expiry/stock */
@@ -1532,7 +1595,8 @@ function runAnalyze(){
   },2400);
 }
 function saveAnalysis(){if(!pending)return;state.skinLogs.push(pending);
-  if(pendingPhoto){state.photos.push({id:'ph'+Math.random().toString(36).slice(2,8),date:new Date(today),md:fmtMD(today),area:'face',src:pendingPhoto});}
+  if(pendingPhoto){const src=pendingPhoto;const p={id:'tmp'+Math.random().toString(36).slice(2,8),date:new Date(today),md:fmtMD(today),area:'face',src};state.photos.push(p);
+    try{vitaSavePhoto(dataUrlToBlob(src),{kind:'skin',area:'face',date:ymd(today)}).then(r=>{p.id=r.id;}).catch(e=>{state.photos=state.photos.filter(x=>x!==p);toast('写真を保存できませんでした: '+e.message);});}catch(e){}}
   pending=null;pendingPhoto=null;closeSheet();renderHome();renderSkin();go('skin');toast('✓ 肌ログを保存しました');}
 
 function openLog(id){
@@ -2148,50 +2212,124 @@ function logWork(i){const w=WORKS[i];state.diet.burn+=w.k;closeSheet();renderDie
 let tT=null;
 function toast(m){const o=document.querySelector('.toast');if(o)o.remove();const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);clearTimeout(tT);tT=setTimeout(()=>t.remove(),2200);}
 
-/* ===== 永続化（localStorage / IndexedDB）— 本番PWAで保存、プレビューでは自動で無効化 ===== */
-const LS_KEY='vita-beauty-v1';
-function hasLS(){try{return typeof localStorage!=='undefined'&&localStorage;}catch(e){return null;}}
-function persist(){
-  const ls=hasLS(); if(!ls)return;
-  const snap={v:1,products:state.products,skinLogs:state.skinLogs,diary:state.diary,diet:state.diet,
+/* ===== 保存：端末内には一切置かない。Notion（美容ログDB）へWorker経由で保存 ===== */
+const VITA_API='https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';
+async function vapi(path,opt){
+  const r=await fetch(VITA_API+path,opt); const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.error) throw new Error((j&&(j.error||j.message))||('HTTP '+r.status));
+  return j;
+}
+const vpost=(path,body)=>vapi(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+let remoteOk=false,lastSaved='',saveBusy=false,syncErrShown=false;
+function snapJSON(){
+  return JSON.stringify({v:2,products:state.products,skinLogs:state.skinLogs,diary:state.diary,diet:state.diet,
     cycle:state.cycle,supplements:state.supplements,weightHistory:state.weightHistory,weather:state.weather,
-    profile:state.profile,health:state.health,workoutQueue:state.workoutQueue,streak:state.streak,doneToday:state.doneToday,photos:state.photos};
-  try{ls.setItem(LS_KEY,JSON.stringify(snap));}
-  catch(e){ try{snap.photos=[]; ls.setItem(LS_KEY,JSON.stringify(snap));}catch(_){ } } // 容量超過時は写真を外す
+    profile:state.profile,health:state.health,workoutQueue:state.workoutQueue,streak:state.streak,doneToday:state.doneToday});
 }
-function loadState(){
-  const ls=hasLS(); if(!ls)return false;
+function setSync(ok,msg){
+  let el=document.getElementById('sync-banner');
+  if(ok){ if(el)el.remove(); syncErrShown=false; return; }
+  if(!el){el=document.createElement('div');el.id='sync-banner';
+    el.style.cssText='position:fixed;left:12px;right:12px;top:max(env(safe-area-inset-top),10px);z-index:2000;background:#fff;border:1px solid #d75f64;color:#b9445f;border-radius:14px;padding:10px 14px;font-size:12.5px;box-shadow:0 4px 18px rgba(0,0,0,.12)';
+    document.body.appendChild(el);}
+  el.textContent=msg;
+}
+async function persist(){
+  if(!remoteOk||saveBusy)return;
+  const s=snapJSON(); if(s===lastSaved)return;
+  saveBusy=true;
+  try{await vpost('/vita/state',{json:s});lastSaved=s;setSync(true);}
+  catch(e){setSync(false,'⚠️ Notionに保存できませんでした（'+e.message+'）。通信を確認すると自動で再保存します');}
+  finally{saveBusy=false;}
+}
+function applySnap(txt){
+  const d=JSON.parse(txt,(k,v)=>(typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v))?new Date(v):v);
+  ['products','skinLogs','diary','supplements','weightHistory','workoutQueue'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k];});
+  ['diet','cycle','weather','profile','health'].forEach(k=>{if(d[k]&&typeof d[k]==='object')state[k]=Object.assign(state[k]||{},d[k]);});
+  if(typeof d.streak==='number')state.streak=d.streak;
+  if(typeof d.doneToday==='number')state.doneToday=d.doneToday;
+}
+const vDate=s=>new Date((s||'').slice(0,10)+'T09:00:00');
+function applyPhotoRows(rows){
+  state.photos=rows.filter(r=>r.kind==='写真'&&r.url).map(r=>({id:r.id,date:vDate(r.date),md:fmtMD(vDate(r.date)),area:r.area==='からだ'?'body':'face',src:r.url}));
+  state.downtime=rows.filter(r=>r.kind==='ダウンタイム').map(r=>({id:r.id,date:vDate(r.date),md:fmtMD(vDate(r.date)),procedure:r.procedure||'',memo:r.memo||'',src:r.url||''}));
+}
+function dataUrlToBlob(d){const [h,b]=d.split(',');const m=/data:([^;]+)/.exec(h)[1];const bin=atob(b);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:m});}
+function compressImage(file,max=1600){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onerror=()=>rej(new Error('読み込めませんでした'));
+    r.onload=()=>{const im=new Image();im.onerror=()=>rej(new Error('画像を開けませんでした'));
+      im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');
+        c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        c.toBlob(bl=>bl?res({blob:bl,dataUrl:c.toDataURL('image/jpeg',.85)}):rej(new Error('圧縮に失敗')),'image/jpeg',.85);};
+      im.src=r.result;};
+    r.readAsDataURL(file);
+  });
+}
+async function vitaUpload(blob){
+  const fd=new FormData();fd.append('file',new File([blob],'photo.jpg',{type:'image/jpeg'}));fd.append('db','diary');
+  const r=await vapi('/upload',{method:'POST',body:fd}); return r.fileId;
+}
+async function vitaSavePhoto(blob,meta){
+  const fileId=blob?await vitaUpload(blob):null;
+  return vpost('/vita/photo',Object.assign({fileId},meta));
+}
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+async function migrateLocal(){
+  // 以前この端末に保存していた分があれば、Notionへ移して端末内のデータは消す（1回だけ）
+  let raw=null; try{raw=localStorage.getItem('vita-beauty-v1');}catch(e){}
+  if(!raw) return;
   try{
-    const raw=ls.getItem(LS_KEY); if(!raw)return false;
-    const d=JSON.parse(raw,(k,v)=>(typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v))?new Date(v):v);
-    ['products','skinLogs','diary','supplements','weightHistory','photos','workoutQueue'].forEach(k=>{if(Array.isArray(d[k]))state[k]=d[k];});
-    ['diet','cycle','weather','profile','health'].forEach(k=>{if(d[k]&&typeof d[k]==='object')state[k]=Object.assign(state[k]||{},d[k]);});
-    if(typeof d.streak==='number')state.streak=d.streak;
-    if(typeof d.doneToday==='number')state.doneToday=d.doneToday;
-    return true;
-  }catch(e){return false;}
+    const d=JSON.parse(raw);
+    const hadRemote=!!lastSaved;
+    if(!hadRemote){ applySnap(raw); }
+    for(const p of (d.photos||[])){
+      if(!p.src||!/^data:image\//.test(p.src)||/svg/.test(p.src)) continue;
+      const r=await vitaSavePhoto(dataUrlToBlob(p.src),{kind:'skin',area:p.area||'face',date:ymd(new Date(p.date))});
+      state.photos.push({id:r.id,date:new Date(p.date),md:fmtMD(new Date(p.date)),area:p.area||'face',src:p.src});
+    }
+    await vpost('/vita/state',{json:snapJSON()}); lastSaved=snapJSON();
+    try{localStorage.removeItem('vita-beauty-v1');}catch(e){}
+    toast('✓ この端末のデータをNotionへ移しました');
+  }catch(e){ toast('端末内データの移行に失敗: '+e.message); }
 }
-function resetData(){const ls=hasLS();if(ls){try{ls.removeItem(LS_KEY);}catch(e){}}location.reload&&location.reload();}
+async function loadRemote(){
+  try{
+    const [st,ph]=await Promise.all([vapi('/vita/state'),vapi('/vita/photos')]);
+    if(st.state){applySnap(st.state);lastSaved=snapJSON();} else lastSaved='';
+    applyPhotoRows(ph.results||[]);
+    remoteOk=true; setSync(true);
+    await migrateLocal();
+    return true;
+  }catch(e){
+    remoteOk=false; state.photos=[]; state.downtime=[];
+    setSync(false,'⚠️ Notionから読み込めませんでした（'+e.message+'）。保存はせず、読み込めたときに再開します');
+    setTimeout(()=>{loadRemote().then(ok=>{if(ok){renderHome();renderSkin();renderInv();renderDiet();}});},8000);
+    return false;
+  }
+}
+function resetData(){ if(!confirm('Notionの美容ログの「状態」を空にして最初からにしますか？（写真は消えません）'))return; vpost('/vita/state',{json:'{}'}).then(()=>location.reload()).catch(e=>toast('失敗: '+e.message)); }
 
 /* init */
 (function(){
-  const loaded=loadState();
   const hk=ingestHealthFromURL();
   const wd=['日曜日','月曜日','火曜日','水曜日','木曜日','金曜日','土曜日'];
   document.getElementById('hd-wd').textContent=wd[today.getDay()];
   document.getElementById('hd-d').textContent=`${today.getFullYear()}年${today.getMonth()+1}月${today.getDate()}日`;
-  refreshMeals();
-  renderHome(); renderSkin(); renderInv(); renderDiet();
-  setTimeout(()=>{document.getElementById('splash').classList.add('hide');
-    if(hk)toast('🔗 ヘルスケアを自動取り込みしました');
-    else if(!state.profile.done)setTimeout(openOnboarding,750);},1600);
-  // 自動保存
-  try{
-    setInterval(persist,2500);
-    window.addEventListener('beforeunload',persist);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
-  }catch(e){}
-  // PWA: Service Worker 登録（配布時のみ有効・プレビューでは無視）
+  const t0=Date.now();
+  loadRemote().then(()=>{
+    refreshMeals();
+    renderHome(); renderSkin(); renderInv(); renderDiet();
+    setTimeout(()=>{document.getElementById('splash').classList.add('hide');
+      if(hk)toast('🔗 ヘルスケアを自動取り込みしました');
+      else if(remoteOk&&!state.profile.done)setTimeout(openOnboarding,750);},Math.max(0,1400-(Date.now()-t0)));
+  });
+  // 自動保存（変更があったときだけ）
+  setInterval(persist,3000);
+  window.addEventListener('beforeunload',persist);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();});
 })();
 </script>
 </body>
