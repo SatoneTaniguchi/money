@@ -102,7 +102,7 @@ curl -X POST "$BASE/add" \
 ---
 
 ## くらしログ（家計簿＋日記）2026-12-10〜
-- `kurashi.html`：家計簿と日記を1つにまとめたアプリ。ホーム画面にはこれを追加する（アイコン `kurashi-*.png`、設定 `kurashi.webmanifest`）。
+- `home.html`：家計簿と日記を1つにまとめたアプリ。ホーム画面にはこれを追加する（アイコン `kurashi-*.png`、設定 `kurashi.webmanifest`）。
   - 下のタブ「1日」：その日のお金（家計簿）・つぶやき・日記を1画面で見る。日付は ‹ › と日付タップで移動。
   - 「家計簿」タブ＝`index2.html`、「日記」タブ＝`diary.html` をそのまま中に表示。
 - `diary.html`：日記の画面（気分の画像 `1〜5.jpeg` も）。日記を直すときはこのファイルを直す。
@@ -115,9 +115,9 @@ curl -X POST "$BASE/add" \
 
 | ファイル | 役割 |
 |---|---|
-| `kurashi.html` | アプリの入口（1日・家計簿・日記） |
+| `home.html` | アプリ本体（`kurashi.html` は転送だけ）（1日・家計簿・日記） |
 | `index2.html` / `diary.html` | 家計簿／日記の画面 |
-| `index.html` | 旧い入口。`kurashi.html` へ転送するだけ |
+| `index.html` | 旧い入口。`home.html` へ転送するだけ |
 | `theme.css` / `theme-money.css` | 色・書体（変えるときはここ） |
 | `auth.js` | 合言葉の入力と送信 |
 | `worker.js` + `wrangler.toml` | 家計簿用 Worker（`dry-shadow-b5c5`） |

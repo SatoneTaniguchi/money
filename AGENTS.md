@@ -8,18 +8,18 @@ Muse・Claude など、どのAIエージェントでも、このファイルを�
 **このリポジトリ（money）が唯一の元ファイルです。** LIFELOG リポジトリは古い版が残っているだけなので、触らない。
 
 - アプリ本体：GitHub Pages で公開している静的サイト。
-  - `kurashi.html` … 入れ物（1日／家計簿／日記の3タブ）。`#diary` `#money` を付けて開くと、そのタブが開く
+  - `home.html` … 入れ物（1日／家計簿／日記の3タブ）。`#diary` `#money` を付けて開くと、そのタブが開く
   - `index2.html` … 家計簿
   - `diary.html` … 日記
-  - `index.html` … 旧い入口。`kurashi.html` へ転送するだけ
+  - `index.html` … 旧い入口。`home.html` へ転送するだけ
   - `theme.css` / `theme-money.css` … 共通の色・書体（色を変えるときはここ）
   - `auth.js` … 合言葉の入力と送信（3画面が共通で読み込む）
 - データ：すべて Notion。
 - 橋渡し：Cloudflare Worker（`worker.js`、`dry-shadow-b5c5`）が Notion API を呼ぶ。家計簿・日記・取り込み窓口（`/inbox`）をこの1つで受ける。
   - 日記・つぶやきも `dry-shadow-b5c5` に統合済み（Secret：`NOTION_TWEET_KEY` / `NOTION_DIARY_KEY`）。旧い日記用 Worker（`divine-voice-245a`）は、もう使っていない（人が Cloudflare で削除してよいか決める）。
   - `gmail-import.gs` … Gmail → `/inbox` の取り込み（Google Apps Script。ユーザーの Google アカウントで動かす。書式を確認できたメールだけ対応。INBOX_KEY はスクリプト プロパティに人が登録する）
-  - `inbox.html` … 確認待ち（取引候補を確認して確定する画面）。`kurashi.html` の「確認」タブに入っている
-  - `vita.html` … 美容（旧 beauty リポジトリの VITA。`kurashi.html` の「美容」タブ）。データは端末の localStorage（`vita-beauty-v1`）
+  - `inbox.html` … 確認待ち（取引候補を確認して確定する画面）。`home.html` の「確認」タブに入っている
+  - `vita.html` … 美容（旧 beauty リポジトリの VITA。`home.html` の「美容」タブ）。データは端末の localStorage（`vita-beauty-v1`）
 - Worker は、Cloudflare に**手作業で反映**する（コードを直しただけでは動き出さない）。
 
 ## 2. AIが守る大原則

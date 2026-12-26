@@ -1,7 +1,7 @@
 {
   "name": "くらしログ（家計簿＋日記）",
   "short_name": "くらしログ",
-  "start_url": "kurashi.html",
+  "start_url": "home.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4fbff",
