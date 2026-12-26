@@ -867,6 +867,9 @@ img { display: block; }
 .dm-edit input, .dm-edit textarea, .dm-edit select { width:100%; min-width:0; }
 .dm-ov { overflow:hidden; touch-action:none; }
 .dm-ov .dm-panel { touch-action:pan-y; }
+
+/* 横スワイプでの画面移動・横ずれを無効化 */
+html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 </style>
 <script src="auth.js"></script>
 <link rel="stylesheet" href="theme.css">

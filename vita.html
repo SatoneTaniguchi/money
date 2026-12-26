@@ -385,6 +385,9 @@
   html.embedded .header,html.embedded #splash{display:none;}
   html.embedded .content{padding-bottom:24px;}
   html.embedded .fab-wrap{margin:0;} html.embedded .fab{margin:0;transform:none;width:40px;height:40px;}
+
+/* 横スワイプでの画面移動・横ずれを無効化 */
+html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 </style>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embedded');</script>
 </head>
