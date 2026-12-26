@@ -1023,9 +1023,9 @@ async function diaryFetch(request, env, url) {
         if (fileId) {
           properties["Photo"] = {
             files: [{
-              type: "file",
+              type: "file_upload",
               name: "photo.jpg",
-              file: { url: `https://file.notion.so/f/${fileId}` },
+              file_upload: { id: fileId },
             }],
           };
         }
@@ -1226,9 +1226,9 @@ async function diaryFetch(request, env, url) {
         if (fileId) {
           properties["Bestphoto"] = {
             files: [{
-              type: "file",
+              type: "file_upload",
               name: "photo.jpg",
-              file: { url: `https://file.notion.so/f/${fileId}` },
+              file_upload: { id: fileId },
             }],
           };
         }
@@ -1274,7 +1274,7 @@ async function diaryFetch(request, env, url) {
         if (Array.isArray(p.genre))   props["(A)ジャンル"] = { multi_select: p.genre.map(g => ({ name: String(g) })) };
         if (Array.isArray(p.tags))    props["感情タグ"] = { multi_select: p.tags.map(g => ({ name: String(g) })) };
         if (p.date)                   props["(A) Date"] = { date: { start: String(p.date).slice(0, 10) } };
-        if (p.fileId) props["Bestphoto"] = { files: [{ type: "file", name: "photo.jpg", file: { url: `https://file.notion.so/f/${p.fileId}` } }] };
+        if (p.fileId) props["Bestphoto"] = { files: [{ type: "file_upload", name: "photo.jpg", file_upload: { id: p.fileId } }] };
         else if (p.clearPhoto) props["Bestphoto"] = { files: [] };
         props["AI下書き"] = { checkbox: p.aiDraft === true };
         const hdr = { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
