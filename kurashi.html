@@ -136,6 +136,7 @@
 <section class="pane" id="pMoney"><iframe data-src="index2.html" title="家計簿"></iframe></section>
 <section class="pane" id="pInbox"><iframe data-src="inbox.html" title="確認待ち"></iframe></section>
 <section class="pane" id="pDiary"><iframe data-src="diary.html" title="日記"></iframe></section>
+<section class="pane" id="pVita"><iframe data-src="vita.html" title="美容と持ち物"></iframe></section>
 
 <nav>
   <button id="nDay" class="on" onclick="go('day')">
@@ -146,6 +147,8 @@
     <svg viewBox="0 0 24 24"><path d="M4 13.5 6.5 5h11L20 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13.5h4.5l1 2.5h5l1-2.5H20"/></svg>確認<i id="nInboxN" style="display:none;position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:9px;background:var(--coral);color:#fff;font-size:10px;font-style:normal;line-height:16px;padding:0 4px;text-align:center"></i></button>
   <button id="nDiary" onclick="go('diary')">
     <svg viewBox="0 0 24 24"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z"/><path d="M6 3.5v17M9.5 8h6M9.5 11.5h6"/></svg>日記</button>
+  <button id="nVita" onclick="go('vita')">
+    <svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.4 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>美容</button>
 </nav>
 
 <script>
@@ -154,8 +157,8 @@
 const MONEY_API = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';
 const DIARY_API = MONEY_API;   // 日記・つぶやきも家計簿と同じ Worker が受ける
 const WEEK = ['日','月','火','水','木','金','土'];
-const PANES = { day:'pDay', money:'pMoney', inbox:'pInbox', diary:'pDiary' };
-const NAVS  = { day:'nDay', money:'nMoney', inbox:'nInbox', diary:'nDiary' };
+const PANES = { day:'pDay', money:'pMoney', inbox:'pInbox', diary:'pDiary', vita:'pVita' };
+const NAVS  = { day:'nDay', money:'nMoney', inbox:'nInbox', diary:'nDiary', vita:'nVita' };
 
 const pad = n => String(n).padStart(2,'0');
 function todayStr(){ const d = new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
@@ -344,6 +347,7 @@ loadDay(false);
 if (location.hash === '#diary') go('diary');
 if (location.hash === '#money') go('money');
 if (location.hash === '#inbox') go('inbox');
+if (location.hash === '#vita') go('vita');
 </script>
 </body>
 </html>
