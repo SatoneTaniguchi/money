@@ -457,7 +457,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <!-- ===== SKIN ===== -->
     <section class="section" id="sec-skin">
       <div class="label">スキン・アナリティクス</div>
-      <button class="btn" onclick="openAnalyze()"><span style="font-size:18px">🔬</span> 肌を解析する</button>
 
       <div class="card" id="skin-latest">
         <div class="row" style="margin-bottom:14px">
@@ -488,7 +487,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       <div class="card">
         <div class="row" style="margin-bottom:14px">
           <div class="ctitle">肌日記</div>
-          <button class="link" onclick="openDailyLog()">📝 記録</button>
         </div>
         <div id="diary-list"></div>
         <div style="text-align:center;margin-top:12px"><button class="link" onclick="openDiary()">すべての日記を見る →</button></div>
@@ -539,8 +537,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
         <div class="chip" data-f="hair" onclick="setInv(this,'hair')">💆 ヘア</div>
       </div>
       <div id="inv-list" style="display:flex;flex-direction:column;gap:11px"></div>
-      <button class="btn ghost sm" onclick="openAddProduct()">＋ コスメを追加</button>
-      <div class="demo-chip">◈ ローカル保存（このデモ内のみ）</div>
+      
     </section>
 
     <!-- ===== DIET ===== -->
@@ -607,10 +604,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
         <div style="text-align:center;margin-top:12px"><button class="link" onclick="openWorkSugg()">ネタ切れ？ AIの運動提案を見る →</button></div>
       </div>
 
-      <div style="display:flex;gap:10px">
-        <button class="btn ghost sm" style="flex:1" onclick="openLogMeal()">🍽 食事を記録</button>
-        <button class="btn ghost sm" style="flex:1" onclick="openLogWork()">🏃 運動を記録</button>
-      </div>
 
       <div class="label">からだの土台</div>
       <div class="mini3" id="diet-mini"></div>
@@ -1532,13 +1525,20 @@ function openSheet(html){document.getElementById('sheet').innerHTML='<div class=
 function closeSheet(){document.getElementById('overlay').classList.remove('show');}
 
 function openRecord(){
-  openSheet(`<div class="stitle">記録する</div><div class="ssub">なにを記録しますか？</div>
+  const o=(f,i,t,d)=>`<div class="opt" onclick="${f}"><div class="oi">${i}</div><b>${t}</b><span>${d}</span></div>`;
+  openSheet(`<div class="stitle">記録する</div><div class="ssub">記録はすべてここから。Notionに保存されます。</div>
+  <div class="label" style="margin:0 2px 8px">肌・からだ</div>
   <div class="opts">
-    <div class="opt" onclick="openAnalyze()"><div class="oi">🔬</div><b>肌を解析</b><span>写真→スコア診断</span></div>
-    <div class="opt" onclick="openDailyLog()"><div class="oi">📝</div><b>ケアを記録</b><span>使ったコスメ＋肌状態</span></div>
-    <div class="opt" onclick="openAddProduct()"><div class="oi">🧴</div><b>コスメ追加</b><span>成分・期限を登録</span></div>
-    <div class="opt" onclick="openLogMeal()"><div class="oi">🍽</div><b>食事を記録</b><span>カロリー加算</span></div>
-    <div class="opt" onclick="openLogWork()"><div class="oi">🏃</div><b>運動を記録</b><span>消費を加算</span></div>
+    ${o('openAnalyze()','🔬','肌を解析','写真→スコア診断')}
+    ${o('openDailyLog()','📝','ケアを記録','使ったコスメ＋肌状態')}
+    ${o("openPhotos()",'📷','経過写真','撮って比較')}
+    ${o('openDowntime()','🩹','ダウンタイム','施術ごとの経過')}
+  </div>
+  <div class="label" style="margin:16px 2px 8px">食事・運動・コスメ</div>
+  <div class="opts">
+    ${o('openLogMeal()','🍽','食事','カロリー加算')}
+    ${o('openLogWork()','🏃','運動','消費を加算')}
+    ${o('openAddProduct()','🧴','コスメ追加','成分・期限')}
   </div>`);
 }
 
