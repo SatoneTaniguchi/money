@@ -1055,6 +1055,79 @@ async function saveCategoryBudget(name, v){
   }catch(e){ toast("予算の保存に失敗: "+e.message, true); }
 }
 
+/* ===== 家計の見通し（取引タブの先頭）：着地予想・カテゴリ予算・固定費/サブスク自動検出 ===== */
+function dayDiffO(a,b){return Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000);}
+function prevFiscalO(k,n){let [y,m]=k.split("-").map(Number);m-=n;while(m<1){m+=12;y--;}return y+"-"+pad2(m);}
+function normMemoO(s){return String(s||"").toLowerCase().replace(/[0-9０-９\/\-\.:：年月日\s　()（）【】\[\]]+/g,"").slice(0,24);}
+function detectSubsO(sums){
+  const g={};
+  sums.forEach((s,mi)=>{
+    const ok=new Set(Object.keys(s.byCategory||{}));
+    (s.transactions||[]).forEach(t=>{
+      if(!ok.has(t.category)||!(t.amount>0)||/給与明細/.test(t.memo||""))return;
+      const key=normMemoO(t.memo);if(key.length<2)return;
+      const o=g[key]||(g[key]={name:t.memo,cat:t.category,m:{}});
+      (o.m[mi]=o.m[mi]||[]).push(t);
+    });
+  });
+  const out=[];
+  Object.values(g).forEach(o=>{
+    const months=Object.keys(o.m);if(months.length<3)return;
+    const amts=months.map(k=>o.m[k][0].amount).sort((x,y)=>x-y),med=amts[Math.floor(amts.length/2)];
+    if(!months.every(k=>o.m[k].length<=2))return;
+    if(amts.filter(x=>Math.abs(x-med)/med<=0.15).length<3)return;
+    const last=o.m[months[months.length-1]][0];
+    out.push({name:o.name,cat:o.cat,amount:med,day:+last.date.slice(8,10)});
+  });
+  return out.sort((a,b)=>b.amount-a.amount);
+}
+function outlookHTML(){
+  const s=state.summary; if(!s||!s.ok) return "";
+  const today=new Date(), ts=today.getFullYear()+"-"+pad2(today.getMonth()+1)+"-"+pad2(today.getDate());
+  if(state.month!==fiscalMonthOf(ts)) return "";   // 今月のときだけ
+  const start=fiscalStartDate(state.month), end=fiscalEndDate(state.month);
+  const total=dayDiffO(start,end), elapsed=Math.min(total,dayDiffO(start,ts)+1), left=Math.max(0,total-elapsed);
+  const v=s.variableExpense||0, bud=s.budget||0, fc=elapsed>=3?v/elapsed*total:null;
+  let h='<div class="card" style="margin:0 0 12px;padding:14px"><div style="font-weight:700;margin-bottom:6px">📈 今月の見通し</div>';
+  h+='<div style="display:flex;gap:8px"><div style="flex:1"><div style="font-size:11px;opacity:.6">ここまでの変動費</div><div class="tabular" style="font-size:18px;font-weight:700">'+yen(v)+'</div></div>'
+    +'<div style="flex:1"><div style="font-size:11px;opacity:.6">月末の着地予想</div><div class="tabular" style="font-size:18px;font-weight:700;color:'+(fc!=null&&bud>0&&fc>bud?"var(--over)":"inherit")+'">'+(fc==null?"—":yen(fc))+'</div></div></div>';
+  if(bud>0){
+    const rest=bud-v;
+    h+='<div style="font-size:12px;opacity:.75;margin-top:6px">'+(rest>=0?"予算 "+yen(bud)+" まで あと"+yen(rest)+(left>0?"（1日 "+yen(rest/left)+"）":""):"予算 "+yen(bud)+" を "+yen(-rest)+" 超えています")
+      +(fc!=null&&rest>=0&&fc>bud?'　<b style="color:var(--over)">このペースだと超えそう</b>':"")+"</div>";
+  }
+  const by=s.byCategory||{};
+  const rows=((state.options||{}).categories||[]).filter(c=>c.budget>0).map(c=>({n:c.name,b:c.budget,sp:(by[c.name]||{}).amount||0})).map(r=>Object.assign(r,{p:r.sp/r.b})).sort((a,b)=>b.p-a.p).filter(r=>r.p>=0.7).slice(0,4);
+  if(rows.length){
+    h+='<div style="font-size:12px;font-weight:600;margin:10px 0 2px">カテゴリ予算</div>';
+    rows.forEach(r=>{const over=r.p>1,c=over?"var(--over)":r.p>=0.9?"#f2a541":"#5aa9d6";
+      h+='<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+escH(r.n)+'</span><span style="color:'+c+';font-weight:600">'+(over?yen(r.sp-r.b)+" 超過":"あと"+yen(r.b-r.sp))+'</span></div>'
+        +'<div style="height:6px;border-radius:3px;background:#e8eef2;overflow:hidden;margin-top:3px"><i style="display:block;height:100%;width:'+Math.min(100,r.p*100)+'%;background:'+c+'"></i></div></div>';});
+  }
+  h+='<div id="subsBox"></div></div>';
+  return h;
+}
+let subsCache={month:"",html:""};
+async function fillSubs(){
+  const box=document.getElementById("subsBox"); if(!box) return;
+  const m=state.month;
+  if(subsCache.month===m){ box.innerHTML=subsCache.html; return; }
+  try{
+    const ms=[prevFiscalO(m,4),prevFiscalO(m,3),prevFiscalO(m,2),prevFiscalO(m,1)];
+    const past=await Promise.all(ms.map(x=>fetch(API+"/summary?month="+x).then(r=>r.json()).catch(()=>null)));
+    const valid=past.map(x=>x&&x.ok?x:{byCategory:{},transactions:[]}).concat([state.summary]);
+    const subs=detectSubsO(valid); let html="";
+    if(subs.length){
+      const sum=subs.reduce((a,x)=>a+x.amount,0);
+      html='<details style="margin-top:10px"><summary style="font-size:13px;font-weight:600;cursor:pointer">🔁 毎月の固定費・サブスク（自動検出） '+subs.length+'件・月'+yen(sum)+'</summary>'
+        +'<div style="font-size:12px;opacity:.7;margin:6px 0">3か月以上ほぼ同額で続いている支払い。年間 '+yen(sum*12)+'。見直せるものがないか見てみてください。</div>'
+        +subs.slice(0,15).map(x=>'<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-top:1px solid #eef2f5"><span>'+escH(x.name)+'<span style="opacity:.55;font-size:11px"> ・'+escH(x.cat)+'・毎月'+x.day+'日ごろ</span></span><b class="tabular">'+yen(x.amount)+'</b></div>').join("")+'</details>';
+    }
+    subsCache={month:m,html};
+    const b2=document.getElementById("subsBox"); if(b2&&state.month===m) b2.innerHTML=html;
+  }catch(e){}
+}
+
 function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
@@ -1108,7 +1181,7 @@ function renderTab(){
 
   else if(state.tab === "list"){
     if(!s.transactions.length){ c.innerHTML = '<div class="empty">この月の取引はありません</div>'; return; }
-    c.innerHTML = s.transactions.map((t,i)=>{
+    c.innerHTML = outlookHTML() + s.transactions.map((t,i)=>{
       const inc = (t.kind||"").includes("収入");
       const nmd = isNMDCategory(t.category, t.kind);
       const amtCell = nmd
@@ -1120,6 +1193,7 @@ function renderTab(){
         + amtCell
         + '<button class="del" data-id="'+t.id+'" data-label="'+(t.category||"")+' '+yen(t.amount)+'">🗑</button></div>';
     }).join("");
+    fillSubs();
     // 行（金額・内容部分）タップで編集シートを開く
     c.querySelectorAll(".txmain, .a").forEach(el=>{
       el.onclick = ()=> openEditSheet(s.transactions[el.dataset.i]);
