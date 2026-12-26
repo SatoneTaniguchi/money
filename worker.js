@@ -281,7 +281,8 @@ function fiscalRange(monthStr) {
   return { start, end };
 }
 
-// 月ページを「探す」。無ければエラー（自動作成しない）
+// 月ページを探す。無ければ自動で作る（26日の切り替え後、最初の登録のときに作られる）。
+// 予算は、いちばん新しい月ページの値を引き継ぐ（無ければ DEFAULT_BUDGET）。
 async function ensureMonthPage(env, monthStr) {
   const titleProp = await getTitleProp(env, env.DB_MONTH);
   const found = await queryAll(env, env.DB_MONTH, {
@@ -289,7 +290,30 @@ async function ensureMonthPage(env, monthStr) {
     title: { equals: monthStr },
   });
   if (found.length > 0) return found[0].id;
-  throw new Error(`月ページ「${monthStr}」がNotionにありません。先にNotionでこの月のページを作成してください。`);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthStr)) throw new Error(`月の形式が正しくありません: ${monthStr}`);
+  // 直近の月ページから予算を引き継ぐ
+  let budget = Number(env.DEFAULT_BUDGET || 100000);
+  try {
+    const r = await notion(env, `databases/${env.DB_MONTH}/query`, "POST", {
+      page_size: 1, sorts: [{ property: titleProp, direction: "descending" }],
+    });
+    const prev = r.results?.[0]?.properties?.[P.budget]?.number;
+    if (typeof prev === "number") budget = prev;
+  } catch (e) { /* 取れなければ既定の予算 */ }
+  const props = {};
+  props[titleProp] = { title: [{ text: { content: monthStr } }] };
+  props[P.budget] = { number: budget };
+  // 同時に2件が走っても二重に作らないよう、作成後にもう一度探す
+  const created = await notion(env, "pages", "POST", { parent: { database_id: env.DB_MONTH }, properties: props });
+  const again = await queryAll(env, env.DB_MONTH, { property: titleProp, title: { equals: monthStr } });
+  if (again.length > 1) {
+    const keep = again.slice().sort((x, y) => String(x.created_time).localeCompare(String(y.created_time)))[0];
+    if (keep.id !== created.id) {
+      try { await notion(env, `pages/${created.id}`, "PATCH", { archived: true }); } catch (e) {}
+      return keep.id;
+    }
+  }
+  return created.id;
 }
 
 // 金額が「指定あり（0を含む）」かを判定。NMD（ノーマネーデー）は0円で登録できるようにする
