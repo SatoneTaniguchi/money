@@ -254,6 +254,15 @@ img { display: block; }
   padding: 10px 12px;
   box-shadow: 0 4px 18px rgba(49,152,210,.10);
 }
+/* 2026-12-26 入力欄は画面の一番下に固定（ユーザー要望） */
+.input-panel {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
+  width: 100%; max-width: 480px; margin: 0;
+  border: none; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 20px rgba(49,152,210,.08);
+}
+#screen-today { padding-bottom: 96px; }
 .input-preview { display: none; margin-bottom: 8px; }
 .input-preview.active {
   display: flex; align-items: center; gap: 8px;
