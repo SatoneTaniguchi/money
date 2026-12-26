@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="VITA">
-<meta name="theme-color" content="#6f63c9">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <title>VITA — Beauty OS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,12 +14,12 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#faf8fc; --surface:#ffffff; --tint:#f1eefb;
-    --line:rgba(70,50,120,.09); --line2:rgba(70,50,120,.16);
-    --accent:#6f63c9; --accent-d:#564aa8; --rose:#d98cb0;
-    --ink:#2a2738; --ink2:#6a6480; --faint:#a7a1b8;
+    --bg:#ffffff; --surface:#ffffff; --tint:#eef7fc;
+    --line:rgba(60,130,180,.13); --line2:rgba(60,130,180,.22);
+    --accent:#3fa9dc; --accent-d:#2a86b8; --rose:#8fd3f0;
+    --ink:#26323f; --ink2:#5d7184; --faint:#9db0bf;
     --good:#37a37c; --warn:#cf9333; --bad:#d75f64;
-    --r:22px; --r-sm:15px; --shadow:0 4px 20px rgba(90,70,160,.06);
+    --r:22px; --r-sm:15px; --shadow:0 4px 20px rgba(63,169,220,.12);
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
@@ -31,8 +31,8 @@
 
   /* SPLASH */
   #splash{position:fixed;inset:0;z-index:999;background:
-      radial-gradient(circle at 35% 25%,#efe9fb,transparent 55%),
-      radial-gradient(circle at 70% 80%,#fbeaf2,transparent 55%),var(--bg);
+      radial-gradient(circle at 35% 25%,#e3f3fc,transparent 55%),
+      radial-gradient(circle at 70% 80%,#e9f8fb,transparent 55%),var(--bg);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;transition:opacity .55s;}
   #splash.hide{opacity:0;pointer-events:none;}
   .sp-logo{font-family:'DM Serif Display',serif;font-size:56px;letter-spacing:-2px;}
@@ -204,7 +204,7 @@
   /* BUTTONS */
   .btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;background:var(--accent);color:#fff;
     font-weight:600;font-size:15px;border:none;border-radius:16px;padding:16px;transition:.15s;
-    box-shadow:0 6px 18px rgba(111,99,201,.26);}
+    box-shadow:0 6px 18px rgba(63,169,220,.26);}
   .btn:active{transform:scale(.98);}
   .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line2);box-shadow:var(--shadow);}
   .btn.sm{padding:13px;font-size:14px;box-shadow:none;}
@@ -221,12 +221,12 @@
   .nav-item.active .nav-lab{color:var(--accent-d);font-weight:600;}
   .fab-wrap{flex:1;display:flex;align-items:center;justify-content:center;}
   .fab{width:54px;height:54px;border-radius:50%;border:none;margin-top:-18px;color:#fff;font-size:26px;font-weight:300;
-    background:linear-gradient(135deg,var(--accent),var(--rose));box-shadow:0 8px 22px rgba(111,99,201,.4);
+    background:linear-gradient(135deg,var(--accent),var(--rose));box-shadow:0 8px 22px rgba(63,169,220,.4);
     display:flex;align-items:center;justify-content:center;transition:.15s;}
   .fab:active{transform:scale(.92);}
 
   /* SHEET */
-  .overlay{position:fixed;inset:0;z-index:100;background:rgba(40,30,70,.38);display:flex;align-items:flex-end;
+  .overlay{position:fixed;inset:0;z-index:100;background:rgba(30,60,90,.35);display:flex;align-items:flex-end;
     opacity:0;pointer-events:none;transition:opacity .3s;}
   .overlay.show{opacity:1;pointer-events:all;}
   .sheet{background:var(--surface);border-radius:28px 28px 0 0;width:100%;max-height:92vh;overflow-y:auto;
@@ -245,7 +245,7 @@
   .opt b{font-size:13.5px;font-weight:600;} .opt span{font-size:10.5px;color:var(--faint);} .opt .oi{font-size:26px;}
 
   .lens{width:100%;height:200px;border-radius:18px;position:relative;overflow:hidden;
-    background:radial-gradient(circle at 50% 42%,#f3ecfb,#ece5f8);display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 42%,#eef7fc,#dff0fa);display:flex;align-items:center;justify-content:center;
     font-size:64px;margin-bottom:16px;}
   .scan{position:absolute;left:8%;right:8%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);
     box-shadow:0 0 14px var(--accent);top:8%;display:none;}
@@ -300,7 +300,7 @@
   .wk-hero{display:flex;gap:14px;align-items:center;}
   .wk-thumb{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;color:#fff;}
   .wk-thumb.yt{background:linear-gradient(135deg,#e0696c,#b9445f);}
-  .wk-thumb.ig{background:linear-gradient(135deg,#d98cb0,#9b6dd0);}
+  .wk-thumb.ig{background:linear-gradient(135deg,#8fd3f0,#6cc3ea);}
   .wk-thumb.other{background:linear-gradient(135deg,var(--accent),var(--rose));}
   .wk-meta{flex:1;min-width:0;}
   .wk-title{font-size:15px;font-weight:600;line-height:1.35;}
@@ -308,7 +308,7 @@
   .wk-actions{display:flex;gap:10px;margin-top:14px;}
   .wk-play{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;
     background:var(--accent);color:#fff;font-weight:600;font-size:15px;border-radius:14px;padding:14px;border:none;
-    box-shadow:0 6px 16px rgba(111,99,201,.26);}
+    box-shadow:0 6px 16px rgba(63,169,220,.26);}
   .wk-play:active{transform:scale(.98);}
   .wk-2min{flex:0 0 auto;display:flex;align-items:center;gap:6px;background:var(--tint);border:1px solid var(--line2);
     color:var(--accent-d);font-weight:600;font-size:13.5px;border-radius:14px;padding:14px 16px;}
@@ -368,7 +368,7 @@
   .uv-badge b{font-family:'DM Serif Display',serif;font-size:23px;line-height:1;}
   .uv-badge span{font-size:8px;letter-spacing:.05em;}
   /* 成果ヒーロー */
-  .hero{background:linear-gradient(135deg,#6f63c9,#9b7bc2 55%,#d98cb0);border-radius:22px;padding:18px 20px 20px;color:#fff;box-shadow:0 12px 30px -12px rgba(111,99,201,.55);margin-bottom:16px;}
+  .hero{background:linear-gradient(135deg,#3fa9dc,#6cc3ea 55%,#8fd3f0);border-radius:22px;padding:18px 20px 20px;color:#fff;box-shadow:0 12px 30px -12px rgba(63,169,220,.55);margin-bottom:16px;}
   .hero-msg{font-size:13.5px;font-weight:600;margin-bottom:14px;opacity:.97;}
   .hero-row{display:flex;gap:10px;}
   .hk{flex:1;background:rgba(255,255,255,.14);border-radius:14px;padding:11px 8px;text-align:center;}
@@ -427,7 +427,7 @@
           <svg width="98" height="98" viewBox="0 0 98 98">
             <circle class="ring-track" cx="49" cy="49" r="40"/>
             <circle id="home-ring" class="ring-prog" cx="49" cy="49" r="40" stroke="url(#g)" stroke-dasharray="251" stroke-dashoffset="251" transform="rotate(-90 49 49)"/>
-            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6f63c9"/><stop offset="1" stop-color="#d98cb0"/></linearGradient></defs>
+            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa9dc"/><stop offset="1" stop-color="#8fd3f0"/></linearGradient></defs>
             <text id="home-num" class="ring-num" x="49" y="46" style="font-size:30px">—</text>
             <text class="ring-cap" x="49" y="63">/ 100</text>
           </svg>
@@ -1048,7 +1048,7 @@ function openInsight(){
 
 /* ===== 周期 × 肌 ===== */
 const PHASES=['生理期','卵胞期','排卵期','黄体期'];
-const PHASE_COL={'生理期':'#d98cb0','卵胞期':'#37a37c','排卵期':'#6f63c9','黄体期':'#cf9333'};
+const PHASE_COL={'生理期':'#8fd3f0','卵胞期':'#37a37c','排卵期':'#3fa9dc','黄体期':'#cf9333'};
 function lastStartBefore(date){const s=state.cycle.starts.filter(x=>x<=date).sort((a,b)=>b-a);return s[0]||state.cycle.starts[state.cycle.starts.length-1];}
 function cycleDayOf(date){const s=lastStartBefore(date);let d=Math.floor((date-s)/MS);const L=state.cycle.len;d=((d%L)+L)%L;return d+1;}
 function phaseOf(cd){const D=state.cycle.dur,L=state.cycle.len;if(cd<=D)return '生理期';if(cd<=13)return '卵胞期';if(cd<=15)return '排卵期';return '黄体期';}
@@ -1068,10 +1068,10 @@ function lineChartSVG(series){
   const n=series.length,W=100,H=56,pad=3;
   const vmin=40,vmax=95;
   const x=i=>(i/(n-1))*W, y=v=>H-pad-((v-vmin)/(vmax-vmin))*(H-pad*2);
-  const bands=series.map((s,i)=>s.isPeriod?`<rect x="${(x(i)-W/(n-1)/2).toFixed(1)}" y="0" width="${(W/(n-1)).toFixed(1)}" height="${H}" fill="rgba(217,140,176,.22)"/>`:'').join('');
+  const bands=series.map((s,i)=>s.isPeriod?`<rect x="${(x(i)-W/(n-1)/2).toFixed(1)}" y="0" width="${(W/(n-1)).toFixed(1)}" height="${H}" fill="rgba(143,211,240,.22)"/>`:'').join('');
   const path='M'+series.map((s,i)=>`${x(i).toFixed(1)} ${y(s.score).toFixed(1)}`).join(' L');
   return `<svg class="lc" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bands}
-    <path d="${path}" fill="none" stroke="#6f63c9" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    <path d="${path}" fill="none" stroke="#3fa9dc" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 function openCycle(){
   const cd=cycleDayOf(today),ph=phaseOf(cd),dn=daysToNext();
@@ -1094,7 +1094,7 @@ function openCycle(){
     <div class="label" style="margin:14px 2px 8px">肌調子の推移（35日）</div>
     ${lineChartSVG(series)}
     <div class="xlabels"><span>${labels[0]}</span><span>${labels[1]}</span><span>今日</span></div>
-    <div class="legend"><span><i style="background:#6f63c9"></i>肌調子スコア</span><span><i style="background:rgba(217,140,176,.6)"></i>生理期間</span></div>
+    <div class="legend"><span><i style="background:#3fa9dc"></i>肌調子スコア</span><span><i style="background:rgba(143,211,240,.6)"></i>生理期間</span></div>
     <div class="divider"></div>
     <div class="label" style="margin:0 2px 8px">周期フェーズ別の平均スコア</div>
     <div class="phasebars">${phaseBars}</div>
@@ -1288,7 +1288,7 @@ function renderDiet(){
   document.getElementById('weight-rem').textContent=`現在 ${D.wNow.toFixed(1)}kg ・ あと${(D.wNow-D.wGoal).toFixed(1)}kg`;
   // 体重グラフ
   const wh=state.weightHistory;
-  document.getElementById('weight-chart').innerHTML=valueLineSVG(wh.map(p=>p.kg),'#6f63c9','rgba(111,99,201,.1)');
+  document.getElementById('weight-chart').innerHTML=valueLineSVG(wh.map(p=>p.kg),'#3fa9dc','rgba(63,169,220,.1)');
   document.getElementById('weight-xlabels').innerHTML=`<span>${fmtMD(wh[0].date)}</span><span>${wh[wh.length-1].kg}kg</span><span>${fmtMD(wh[wh.length-1].date)}</span>`;
   const pctCal=clamp(D.intake/D.target*100,0,100);
   ring('cal-ring',null,Math.round(pctCal));
@@ -1632,7 +1632,7 @@ function openCalendar(){
   for(let i=0;i<startDow;i++)cells+=`<div class="cal-d blank"></div>`;
   for(let d=1;d<=dim;d++){
     const md=`${m+1}/${d}`;const isToday=d===today.getDate();
-    const dots=[];if(diaryMd.has(md))dots.push('#6f63c9');if(skinMd.has(md))dots.push('#d98cb0');if(photoMd.has(md))dots.push('#37a37c');
+    const dots=[];if(diaryMd.has(md))dots.push('#3fa9dc');if(skinMd.has(md))dots.push('#8fd3f0');if(photoMd.has(md))dots.push('#37a37c');
     cells+=`<div class="cal-d ${isToday?'today':''}"><span>${d}</span><div class="cal-dots">${dots.map(c=>`<i style="background:${c}"></i>`).join('')}</div></div>`;
   }
   openSheet(`<div class="stitle">記録カレンダー</div><div class="ssub">${y}年${m+1}月 ・ 記録した日が色でわかります。</div>
@@ -1642,7 +1642,7 @@ function openCalendar(){
       <div class="streak-box"><b>${state.diary.length}</b><span>日記 合計</span></div>
     </div>
     <div class="cal">${cells}</div>
-    <div class="legend"><span><i style="background:#6f63c9"></i>日記</span><span><i style="background:#d98cb0"></i>肌解析</span><span><i style="background:#37a37c"></i>写真</span></div>
+    <div class="legend"><span><i style="background:#3fa9dc"></i>日記</span><span><i style="background:#8fd3f0"></i>肌解析</span><span><i style="background:#37a37c"></i>写真</span></div>
     <button class="btn ghost sm" style="margin-top:16px" onclick="openDailyLog()">📝 今日を記録</button>
     <button class="btn ghost sm" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);
 }
