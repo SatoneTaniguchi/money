@@ -417,6 +417,16 @@ img { display: block; }
   color: var(--text2); font-size: 11px; font-weight: 700;
   transition: all .15s;
 }
+.filter-sel { padding: 4px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; color: var(--text2); font-size: 11px; font-weight: 700; margin-left: auto; }
+.filter-sel + .filter-sel { margin-left: 0; }
+.sum-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+.sum-title { font-size: 14px; font-weight: 700; }
+.sum-date { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.sum-note { font-size: 13px; margin-top: 8px; line-height: 1.7; white-space: pre-wrap; }
+.sum-photo { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin-top: 10px; cursor: zoom-in; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.chip { font-size: 11px; padding: 2px 9px; border-radius: 99px; background: var(--border); color: var(--text2); }
+.chip.on { background: var(--accent); color: #fff; }
 .filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 .diary-cards { padding: 10px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -986,6 +996,13 @@ img { display: block; }
       <button class="filter-btn active" onclick="filterDiary('week',this)">直近1週間</button>
       <button class="filter-btn"        onclick="filterDiary('month',this)">今月</button>
       <button class="filter-btn"        onclick="filterDiary('all',this)">すべて</button>
+      <select class="filter-sel" id="diaryYear" onchange="filterYM()"><option value="">年</option></select>
+      <select class="filter-sel" id="diaryMonth" onchange="filterYM()"><option value="">月</option></select>
+    </div>
+    <div class="filter-bar" style="padding-top:2px">
+      <button class="filter-btn mode-btn active" onclick="setDiaryMode('day',this)">日ごと</button>
+      <button class="filter-btn mode-btn"        onclick="setDiaryMode('weekly',this)">週のまとめ</button>
+      <button class="filter-btn mode-btn"        onclick="setDiaryMode('month',this)">月のまとめ</button>
     </div>
     <div class="diary-cards" id="diaryCards">
       <div class="no-data">
@@ -1120,7 +1137,7 @@ function switchTab(name, btn) {
   document.getElementById('inputPanel').style.display = name === 'today' ? '' : 'none';
 
   if (name === 'logentry') initLogEntry();
-  if (name === 'diary')    loadDiaries(currentDiaryRange);
+  if (name === 'diary')    reloadDiaryView();
   if (name === 'graph')    loadGraphData();
 }
 
@@ -1134,7 +1151,7 @@ function switchTabDropdown(name, btn) {
 
   document.getElementById('inputPanel').style.display = 'none';
 
-  if (name === 'diary')    loadDiaries(currentDiaryRange);
+  if (name === 'diary')    reloadDiaryView();
   if (name === 'graph')    loadGraphData();
 }
 
@@ -1858,14 +1875,70 @@ function resetLogEntryForm() {
 }
 
 // ─── Diary list ───────────────────────────────────────────────────────────────
+let diaryMode = 'day';
+function initYearSelect() {
+  const ys = document.getElementById('diaryYear'), ms = document.getElementById('diaryMonth');
+  if (!ys || ys.options.length > 1) return;
+  const cur = new Date().getFullYear();
+  for (let y = cur; y >= 2019; y--) ys.insertAdjacentHTML('beforeend', `<option value="${y}">${y}年</option>`);
+  for (let m = 1; m <= 12; m++) ms.insertAdjacentHTML('beforeend', `<option value="${m}">${m}月</option>`);
+}
 function filterDiary(range, btn) {
-  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.filter-btn:not(.mode-btn)').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
+  document.getElementById('diaryYear').value = '';
+  document.getElementById('diaryMonth').value = '';
   currentDiaryRange = range;
-  loadDiaries(range);
+  reloadDiaryView();
+}
+function filterYM() {
+  const y = document.getElementById('diaryYear').value, m = document.getElementById('diaryMonth').value;
+  document.querySelectorAll('.filter-btn:not(.mode-btn)').forEach(b => b.classList.remove('active'));
+  if (!y) { currentDiaryRange = 'week'; const b = document.querySelector('.filter-btn'); if (b) b.classList.add('active'); }
+  else currentDiaryRange = 'y:' + y + ':' + (m || '');
+  reloadDiaryView();
+}
+function setDiaryMode(mode, btn) {
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  diaryMode = mode;
+  reloadDiaryView();
+}
+function reloadDiaryView() {
+  if (diaryMode === 'day') loadDiaries(currentDiaryRange);
+  else loadSummaries(diaryMode);
+}
+
+// 週・月のまとめ（Notionの LIFELOG_Weekly / LIFELOG_Month）
+async function loadSummaries(kind) {
+  const container = document.getElementById('diaryCards');
+  container.innerHTML = `<div class="no-data"><span class="spinner"></span><br><br>読み込み中...</div>`;
+  try {
+    const data = await workerFetch('/lifelog?kind=' + (kind === 'month' ? 'month' : 'weekly'));
+    const rows = (data.results || []).map(pg => {
+      const p = pg.properties || {};
+      const title = ((Object.values(p).find(v => v.type === 'title') || {}).title || []).map(t => t.plain_text).join('');
+      const dt = (p['日付'] || p['(A)日付'] || {}).date || {};
+      const note = ((p['一言'] || {}).rich_text || []).map(t => t.plain_text).join('');
+      const f = ((p['お気に入りフォト'] || {}).files || [])[0];
+      const photo = f ? ((f.file && f.file.url) || (f.external && f.external.url) || '') : '';
+      return { title, start: dt.start || '', end: dt.end || '', note, photo };
+    });
+    if (!rows.length) { container.innerHTML = '<div class="no-data">まとめのデータがありません</div>'; return; }
+    container.innerHTML = rows.map(r => `
+      <div class="sum-card">
+        <div class="sum-title">${esc(r.title || '（無題）')}</div>
+        <div class="sum-date">${esc(r.start)}${r.end ? ' 〜 ' + esc(r.end) : ''}</div>
+        ${r.note ? `<div class="sum-note">${esc(r.note)}</div>` : ''}
+        ${r.photo ? `<img class="sum-photo" loading="lazy" src="${esc(r.photo)}" alt="" onclick="openPhoto(this.src)">` : ''}
+      </div>`).join('');
+  } catch (e) {
+    container.innerHTML = `<div class="no-data">読み込み失敗<br><small>${esc(e.message)}</small></div>`;
+  }
 }
 
 async function loadDiaries(range = 'week') {
+  initYearSelect();
   const container = document.getElementById('diaryCards');
   container.innerHTML = `<div class="no-data"><span class="spinner"></span><br><br>読み込み中...</div>`;
   if (!WORKER_URL) {
@@ -1873,7 +1946,9 @@ async function loadDiaries(range = 'week') {
     return;
   }
   try {
-    const data = await workerFetch(`/diaries?range=${range}`);
+    let q = `range=${range}`;
+    if (range.indexOf('y:') === 0) { const a = range.split(':'); q = `year=${a[1]}` + (a[2] ? `&month=${a[2]}` : ''); }
+    const data = await workerFetch(`/diaries?${q}`);
     diariesCache = (data.results || []).map(parseNotionDiary);
     renderDiaryCards();
     renderStats();
@@ -1897,7 +1972,7 @@ function parseNotionDiary(page) {
   return {
     id:       page.id,
     date:     getDate('(A) Date'),
-    title:    (p['名前']?.title || []).map(t => t.plain_text).join('') || '',
+    title:    ((p['Name'] || p['名前'] || Object.values(p).find(v => v.type === 'title') || {}).title || []).map(t => t.plain_text).join('') || '',
     mood:     getNum('(A)気分'),
     comfort:  getNum('快適度'),
     energy:   getNum('エネルギー度'),
@@ -1905,8 +1980,11 @@ function parseNotionDiary(page) {
     good1:    getText('(B) 1グット'),
     good2:    getText('(B) 2グット'),
     good3:    getText('(B) 3グット'),
-    learning: getText('(B) 学び'),
-    nextAction: getText('Next Action'),
+    learning: getText('（B）学び') || getText('(B) 学び'),
+    nextAction: (p['Next Action']?.select?.name) || getText('Next Action'),
+    genres:   getTags('(A)ジャンル'),
+    habits:   [['家事','(D)家事（>1）'],['運動','(D)運動(>15min)'],['携帯','(D)携帯'],['洗顔','(D)帰ってすぐ洗顔']].map(([n,k]) => ({ n, on: !!p[k]?.checkbox })),
+    mood2:    getNum('(A)気分'),
     imageUrl: getFile('Bestphoto'),
   };
 }
@@ -1984,7 +2062,9 @@ function renderDiaryCards() {
         </div>
         <div class="card-detail" id="det-${i}">
           ${d.imageUrl ? `<img class="det-photo" src="${esc(d.imageUrl)}" alt="photo" onclick="openPhoto(this.src)">` : ''}
+          ${(d.genres || []).length ? `<div class="chip-row">${d.genres.map(g => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : ''}
           ${detailGoods}
+          <div class="chip-row" style="margin-top:8px">${(d.habits || []).map(x => `<span class="chip${x.on ? ' on' : ''}">${x.on ? '✓ ' : ''}${esc(x.n)}</span>`).join('')}</div>
           ${d.learning ? `
             <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
               <div class="detail-label">💡 学び</div>

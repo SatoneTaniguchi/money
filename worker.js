@@ -992,7 +992,7 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
 const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|diary(\/[a-f0-9\-]+)?)$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/[a-f0-9\-]+)?)$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -1131,11 +1131,24 @@ async function diaryFetch(request, env, url) {
         // 1日の画面は「その日の1件」だけ欲しい。date=YYYY-MM-DD があれば、その日だけ取る（全件取得より桁違いに速い）
         const onlyDate = url.searchParams.get("date");
         const oneDay = /^\d{4}-\d{2}-\d{2}$/.test(onlyDate || "");
-        const filter = oneDay
-          ? { property: "(A) Date", date: { equals: onlyDate } }
-          : startDate
-            ? { property: "(A) Date", date: { on_or_after: startDate } }
-            : undefined;
+        // 年・月で絞る：year=2025 や year=2025&month=3（その期間を最後まで取る）
+        const qYear = url.searchParams.get("year"), qMonth = url.searchParams.get("month");
+        let filter;
+        let paged = false;
+        if (oneDay) {
+          filter = { property: "(A) Date", date: { equals: onlyDate } };
+        } else if (/^\d{4}$/.test(qYear || "")) {
+          const y = Number(qYear), m = /^(0?[1-9]|1[0-2])$/.test(qMonth || "") ? Number(qMonth) : 0;
+          const s = m ? `${y}-${String(m).padStart(2, "0")}-01` : `${y}-01-01`;
+          const e = m ? new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) : `${y}-12-31`;
+          filter = { and: [
+            { property: "(A) Date", date: { on_or_after: s } },
+            { property: "(A) Date", date: { on_or_before: e } },
+          ] };
+          paged = true;
+        } else if (startDate) {
+          filter = { property: "(A) Date", date: { on_or_after: startDate } };
+        }
 
         const body = {
           sorts: [{ property: "(A) Date", direction: "descending" }],
@@ -1143,10 +1156,34 @@ async function diaryFetch(request, env, url) {
         };
         if (filter) body.filter = filter;
 
-        const res = await notionPost(
+        let res = await notionPost(
           `https://api.notion.com/v1/databases/${NOTION_DIARY_DB}/query`,
           NOTION_DIARY_KEY,
           body
+        );
+        if (paged) {   // 1年分などは100件を超えるので、続きも取る（最大500件）
+          let guard = 0;
+          while (res.has_more && res.next_cursor && guard++ < 4) {
+            const more = await notionPost(
+              `https://api.notion.com/v1/databases/${NOTION_DIARY_DB}/query`,
+              NOTION_DIARY_KEY,
+              { ...body, start_cursor: res.next_cursor }
+            );
+            res = { ...more, results: (res.results || []).concat(more.results || []) };
+          }
+        }
+        return cors(JSON.stringify(res));
+      }
+
+      // ── 4b. 週・月のまとめ GET /lifelog?kind=weekly|month ──────────────
+      if (path === "/lifelog" && request.method === "GET") {
+        const kind = url.searchParams.get("kind") === "month" ? "month" : "weekly";
+        const dbId = kind === "month" ? "15961552809a8033af17ea5de0bc0db6" : "15961552809a80b4b16fc332b5a09ad4";
+        const dateProp = kind === "month" ? "(A)日付" : "日付";
+        const res = await notionPost(
+          `https://api.notion.com/v1/databases/${dbId}/query`,
+          NOTION_DIARY_KEY,
+          { sorts: [{ property: dateProp, direction: "descending" }], page_size: 60 }
         );
         return cors(JSON.stringify(res));
       }
