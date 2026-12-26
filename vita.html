@@ -427,7 +427,7 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
-      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ 今の状態を記録</button>
+      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ お腹・体調を記録</button>
       <div class="label" style="margin-top:18px">ここ7日</div>
       <div class="card" id="h-week"></div>
       <div class="label">記録</div>
@@ -792,14 +792,14 @@ function renderHome(){
   const col=v=>!v?'#e4eaf0':v>=4?'#37a37c':v>=3?'#8fd3f0':v>=2?'#e8b34a':'#d75f64';
   const rowH=(lab,k)=>`<div style="display:flex;align-items:center;gap:6px;margin:4px 0"><div style="width:46px;font-size:11px;color:var(--faint)">${lab}</div>`+days.map(dy=>{const v=avg(L.filter(x=>x.date===dy),k);return `<div style="flex:1;height:22px;border-radius:7px;background:${col(v)};display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;font-weight:700">${v?v.toFixed(v%1?1:0):''}</div>`;}).join('')+`</div>`;
   const wk=document.getElementById('h-week');
-  if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('メンタル','mental')+rowH('お腹','belly')+`<div class="lsub" style="margin-top:8px">数字は5段階（5がいちばん良い）。色が赤いほど不調です。</div>`;
+  if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('お腹','belly')+`<div class="lsub" style="margin-top:8px">お腹の調子の5段階（5がいちばん良い）。赤いほど不調です。メンタルは日記に記録します。</div>`;
   const ls=document.getElementById('h-list');
   if(ls){
     if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。上のボタンか、右下の＋から記録しましょう。</div></div>';return;}
     let cur='';
     ls.innerHTML=L.slice(0,60).map(x=>{
       const h=x.date!==cur?(cur=x.date,`<div class="label" style="margin:14px 2px 6px">${+x.date.slice(5,7)}/${+x.date.slice(8)}（${'日月火水木金土'[new Date(x.date+'T09:00:00').getDay()]}）</div>`):'';
-      const chips=[x.mental?`メンタル ${'😣😟😐🙂😊'[x.mental-1]} ${x.mental}`:'',x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・')].filter(Boolean);
+      const chips=[x.belly?`お腹 ${x.belly}${x.bellyType?'・'+x.bellyType:''}`:'',(x.body||[]).join('・')].filter(Boolean);
       return h+`<div class="card" style="padding:12px 14px;margin-bottom:8px" onclick="openHealthEdit('${x.id}')"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--faint)"><span>${x.time||''}</span><span>✎</span></div><div style="font-size:14px;font-weight:600;margin-top:2px">${chips.join(' ／ ')||'（メモのみ）'}</div>${x.memo?`<div class="lsub" style="margin-top:4px;white-space:pre-wrap">${String(x.memo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}</div>`;
     }).join('');
   }
@@ -1500,7 +1500,7 @@ function closeSheet(){document.getElementById('overlay').classList.remove('show'
 function openRecord(){
   const r=(f,i,tt)=>`<button class="btn ghost" style="display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;margin-top:8px;padding:12px 14px" onclick="${f}"><span style="font-size:20px">${i}</span><b style="font-size:14px">${tt}</b></button>`;
   openSheet(`<div class="stitle">記録する</div>
-  <button class="btn" style="margin-top:6px" onclick="openHealthLog()">🌤 今の状態（メンタル・お腹・体調）</button>
+  <button class="btn" style="margin-top:6px" onclick="openHealthLog()">🌤 お腹・体調</button>
   <div class="label" style="margin:16px 2px 0">そのほか</div>
   ${r('openDowntime()','🩹','ダウンタイム')}
   ${r('openPhotos()','📷','経過写真')}
@@ -2327,8 +2327,7 @@ function hChips(items,sel,fn){return `<div style="display:flex;flex-wrap:wrap;ga
 function renderHealthSheet(focus){
   const d=hDraft, memo=document.getElementById('h-memo'); if(memo)d.memo=memo.value;
   openSheet(`<div class="stitle">${d.id?'記録を編集':'記録する'}</div><div class="ssub">${d.date} ${d.time}　わかるところだけでOK</div>
-    <div class="label" style="margin:0 2px 8px">メンタル（5が良い）</div>${hScale('mental',d.mental)}
-    <div class="label" style="margin:16px 2px 8px">お腹の調子（5が良い）</div>${hScale('belly',d.belly)}
+    <div class="label" style="margin:0 2px 8px">お腹の調子（5が良い）</div>${hScale('belly',d.belly)}
     <div style="margin-top:10px">${hChips(H_BELLY,v=>d.bellyType===v,'hBelly')}</div>
     <div class="label" style="margin:16px 2px 8px">体調（複数選べます）</div>${hChips(H_BODY,v=>d.body.includes(v),'hBody')}
     <div class="label" style="margin:16px 2px 8px">メモ</div>
@@ -2342,7 +2341,7 @@ function hBody(v){hTog('body',v);}
 function hSave(){
   const m=document.getElementById('h-memo'); if(m)hDraft.memo=m.value.trim();
   const d=hDraft;
-  if(!d.mental&&!d.belly&&!d.bellyType&&!d.body.length&&!d.memo){toast('どれか1つは入力してください');return;}
+  if(!d.belly&&!d.bellyType&&!d.body.length&&!d.memo){toast('どれか1つは入力してください');return;}
   if(!d.id)d.id='h'+Date.now();
   const L=state.hlog=state.hlog||[]; const i=L.findIndex(x=>x.id===d.id);
   if(i<0)L.push(d);else L[i]=d;
