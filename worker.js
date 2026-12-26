@@ -1155,6 +1155,8 @@ async function diaryFetch(request, env, url) {
           page_size: oneDay ? 10 : 100,
         };
         if (filter) body.filter = filter;
+        const qCursor = url.searchParams.get("cursor");
+        if (qCursor && !paged) body.start_cursor = qCursor;   // 「もっと見る」：続きの100件
 
         let res = await notionPost(
           `https://api.notion.com/v1/databases/${NOTION_DIARY_DB}/query`,

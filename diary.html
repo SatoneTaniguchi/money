@@ -995,7 +995,7 @@ img { display: block; }
     <div class="filter-bar">
       <button class="filter-btn" onclick="filterDiary('week',this)">直近1週間</button>
       <button class="filter-btn"        onclick="filterDiary('month',this)">今月</button>
-      <button class="filter-btn active" onclick="filterDiary('all',this)">最新</button>
+      <button class="filter-btn active" onclick="filterDiary('all',this)">すべて</button>
       <select class="filter-sel" id="diaryYear" onchange="filterYM()"><option value="">年</option></select>
       <select class="filter-sel" id="diaryMonth" onchange="filterYM()"><option value="">月</option></select>
     </div>
@@ -1876,6 +1876,7 @@ function resetLogEntryForm() {
 
 // ─── Diary list ───────────────────────────────────────────────────────────────
 let diaryMode = 'day';
+let diaryNextCursor = null;
 function initYearSelect() {
   const ys = document.getElementById('diaryYear'), ms = document.getElementById('diaryMonth');
   if (!ys || ys.options.length > 1) return;
@@ -1950,10 +1951,27 @@ async function loadDiaries(range = 'week') {
     if (range.indexOf('y:') === 0) { const a = range.split(':'); q = `year=${a[1]}` + (a[2] ? `&month=${a[2]}` : ''); }
     const data = await workerFetch(`/diaries?${q}`);
     diariesCache = (data.results || []).map(parseNotionDiary);
+    diaryNextCursor = data.has_more && data.next_cursor ? data.next_cursor : null;
     renderDiaryCards();
     renderStats();
   } catch (e) {
     container.innerHTML = `<div class="no-data">読み込み失敗<br><small>${esc(e.message)}</small></div>`;
+  }
+}
+
+async function loadMoreDiaries() {
+  if (!diaryNextCursor) return;
+  const btn = document.getElementById('diaryMoreBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '読み込み中...'; }
+  try {
+    let q = `range=${currentDiaryRange}`;
+    if (currentDiaryRange.indexOf('y:') === 0) { const a = currentDiaryRange.split(':'); q = `year=${a[1]}` + (a[2] ? `&month=${a[2]}` : ''); }
+    const data = await workerFetch(`/diaries?${q}&cursor=${encodeURIComponent(diaryNextCursor)}`);
+    diariesCache = diariesCache.concat((data.results || []).map(parseNotionDiary));
+    diaryNextCursor = data.has_more && data.next_cursor ? data.next_cursor : null;
+    renderDiaryCards();
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '読み込み失敗。もう一度タップ'; }
   }
 }
 
@@ -2078,7 +2096,7 @@ function renderDiaryCards() {
           <div class="day-extra" id="ex-${i}" data-date="${esc((d.date || '').slice(0,10))}"><div class="ex-load">その日のつぶやき・お金を読み込み中…</div></div>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + (diaryNextCursor ? `<button class="filter-btn" id="diaryMoreBtn" style="align-self:center;padding:10px 22px" onclick="loadMoreDiaries()">もっと見る（さらに古い日記）</button>` : `<div class="no-data" style="padding:12px 0;font-size:11px">${diariesCache.length}件 すべて表示しました</div>`);
 }
 
 function toggleDetail(id) {
