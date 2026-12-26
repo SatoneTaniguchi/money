@@ -993,9 +993,9 @@ img { display: block; }
   <!-- ④ DIARY LIST ────────────────────────────────────────────────────────── -->
   <div class="screen" id="screen-diary">
     <div class="filter-bar">
-      <button class="filter-btn active" onclick="filterDiary('week',this)">直近1週間</button>
+      <button class="filter-btn" onclick="filterDiary('week',this)">直近1週間</button>
       <button class="filter-btn"        onclick="filterDiary('month',this)">今月</button>
-      <button class="filter-btn"        onclick="filterDiary('all',this)">すべて</button>
+      <button class="filter-btn active" onclick="filterDiary('all',this)">最新</button>
       <select class="filter-sel" id="diaryYear" onchange="filterYM()"><option value="">年</option></select>
       <select class="filter-sel" id="diaryMonth" onchange="filterYM()"><option value="">月</option></select>
     </div>
@@ -1090,7 +1090,7 @@ let pendingImage     = null; // { file, dataUrl }
 let pendingFileId    = null; // Notion file upload ID
 let chartInstance    = null;
 let moodChartInstance = null;
-let currentDiaryRange = 'week';
+let currentDiaryRange = 'all';
 
 const POSITIVE_EMOTIONS = ['達成感','ワクワク','穏やか','充実','感謝','リラックス','インスピレーション'];
 
@@ -1894,7 +1894,7 @@ function filterDiary(range, btn) {
 function filterYM() {
   const y = document.getElementById('diaryYear').value, m = document.getElementById('diaryMonth').value;
   document.querySelectorAll('.filter-btn:not(.mode-btn)').forEach(b => b.classList.remove('active'));
-  if (!y) { currentDiaryRange = 'week'; const b = document.querySelector('.filter-btn'); if (b) b.classList.add('active'); }
+  if (!y) { currentDiaryRange = 'all'; const b = document.querySelectorAll('.filter-btn')[2]; if (b) b.classList.add('active'); }
   else currentDiaryRange = 'y:' + y + ':' + (m || '');
   reloadDiaryView();
 }
@@ -1999,7 +1999,7 @@ function parseNotionDiary(page) {
 function renderDiaryCards() {
   const container = document.getElementById('diaryCards');
   if (!diariesCache.length) {
-    container.innerHTML = '<div class="no-data">この期間の日記データがありません</div>';
+    container.innerHTML = '<div class="no-data">この期間の日記はありません<br><small>上の「最新」か、年・月を選んでみてください</small></div>';
     return;
   }
 
