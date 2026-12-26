@@ -312,7 +312,7 @@
   .ilog-tx-cat{font-size:11px;color:var(--sub);flex-shrink:0}
 
 
-  .sw-tag{font-size:8px;font-weight:700;color:#fff;background:var(--navy2);border-radius:99px;padding:0 4px;vertical-align:1px}
+  .sw-tag{white-space:nowrap;display:inline-block;font-size:8px;font-weight:700;color:#fff;background:var(--navy2);border-radius:99px;padding:0 4px;vertical-align:1px}
   /* ---- お得カレンダー ---- */
   .sl-nav{display:flex;align-items:center;justify-content:space-between;padding:0 4px 10px}
   .sl-nav button{background:none;border:none;font-size:18px;color:var(--ink);cursor:pointer;padding:4px 8px}
@@ -2738,7 +2738,7 @@ function renderCalendar(c){
     const label = (idx===0 || d===1) ? (dt.getMonth()+1)+'/'+d : d;
     html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+(wd===0?" sun":"")+(wd===6?" sat":"")+'" data-key="'+key+'"'
       + (heat? ' style="background:rgba(255,159,180,'+heat.toFixed(2)+')"' : '')+'>';
-    html += '<div class="cday">'+label+(d===kjSwitchDay(dt.getFullYear(), dt.getMonth()+1) && key===startS ? ' <span class="sw-tag">切替</span>':'')+'</div>';
+    html += '<div class="cday">'+label+'</div>'+(d===kjSwitchDay(dt.getFullYear(), dt.getMonth()+1) && key===startS ? '<div style="text-align:center;margin-top:2px"><span class="sw-tag">切替</span></div>':'');
     if(hasNMD) html += '<div class="ctotal" style="color:var(--green);font-weight:700">🎯NMD</div>';
     if(total>0) html += '<div class="cyen">'+total.toLocaleString()+'</div>';
     if(bls.length) html += '<div class="cdots">'+bls.map(()=>'<span class="cdot-bill"></span>').join("")+'</div>';
