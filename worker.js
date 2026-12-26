@@ -1509,7 +1509,7 @@ async function inboxIngest(env, body) {
   if (body.text && (body.amount == null || body.amount === "")) {
     const t = String(body.text).replace(/\u3000/g, " ");
     // PayPayで人に送ったお金：相手側の「受け取り完了」通知が自分の端末にも届く。
-    // 「○○さんが1,000円を（自動で）受け取りました」＝自分が送った分。友人への立替として数える（人が許可済み）。
+    // 「○○さんが1,000円を（自動で）受け取りました」＝自分が送った分。自分の支出として数える（友達が先に払った分を払った＝本人の回答）。
     const sent = t.match(/([^\s\r\n]{1,30}?)さんが\s*([\d,，]+)\s*円を(?:自動で)?受け取りました/);
     if (sent && src === "paypay_push") {
       body.amount = sent[2];
@@ -1620,8 +1620,9 @@ async function inboxIngest(env, body) {
     basis += " / PayPayの返金（支払いの取り消し・返金分）。同額の元の支払いがあれば、そのカテゴリーで戻し分として扱う（元の支払いと突き合わせて判断）";
   }
   else if (o.send && cls.kind === "支出") {
-    category = "立て替え"; sub = "友人への立替"; by = "ルール"; conf = "高"; state = "未確認";
-    basis += " / PayPayで個人へ送金（相手側の受け取り完了通知）。友人への立替として数える";
+    // 友達が先に払ってくれた分を自分が送った＝自分の支出（本人の回答）。立て替え（使った額に数えない）にはしない
+    category = "交際・エンタメ"; sub = "食事・飲み会"; by = "ルール"; conf = "中"; state = "未確認";
+    basis += " / PayPayで個人へ送金（相手側の受け取り完了通知）。友達が先に払った分を自分が払った＝自分の支出として数える（内容が違えば直す）";
   }
   else if (cls.kind === "支出" && hasStore) {
     const rule = (await getRules(env))[normStore(store)];
