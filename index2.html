@@ -317,6 +317,20 @@
   .sl-nav{display:flex;align-items:center;justify-content:space-between;padding:0 4px 10px}
   .sl-nav button{background:none;border:none;font-size:18px;color:var(--ink);cursor:pointer;padding:4px 8px}
   .sl-nav .t{font-family:'Zen Maru Gothic',sans-serif;font-weight:700;font-size:15px}
+
+  .sl-cal{background:var(--card);border-radius:16px;padding:6px 4px 8px}
+  .sl-dowrow{display:grid;grid-template-columns:repeat(7,1fr)}
+  .sl-week{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:24px repeat(3,17px) 12px;row-gap:2px;
+    border-top:1px solid rgba(60,90,120,.10);
+    background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(100%/7 - 1px),rgba(60,90,120,.10) calc(100%/7 - 1px),rgba(60,90,120,.10) calc(100%/7));}
+  .sl-num{text-align:center;padding-top:3px;font-size:11px;font-weight:700;cursor:pointer}
+  .sl-num span{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:50%}
+  .sl-num.today span{background:var(--navy);color:#fff}
+  .sl-num.sel{background:rgba(49,152,210,.12)}
+  .sl-bar{margin:0 1px;padding:0 5px;border-radius:5px;color:#fff;font-size:10px;font-weight:700;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:0}
+  .sl-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
+  .sl-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
+  .sl-more{font-size:9px;color:var(--sub);text-align:center;line-height:12px}
   .sl-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;background:var(--card);border-radius:16px;padding:8px}
   .sl-dow{text-align:center;font-size:10px;color:var(--sub);padding:2px 0}
   .sl-cell{min-height:46px;border-radius:10px;padding:3px 2px;text-align:center;cursor:pointer;font-size:12px}
@@ -2628,13 +2642,44 @@ function renderSale(c){
   const onDay = key => SALES.filter(x=> x.s<=key && x.e>=key);
 
   let h = '<div class="sl-nav"><button id="slPrev">‹</button><span class="t">'+saleYear+'年'+(saleMonth+1)+'月</span><button id="slNext">›</button></div>';
-  h += '<div class="sl-grid">' + ["日","月","火","水","木","金","土"].map(d=>'<div class="sl-dow">'+d+'</div>').join("");
-  for(let i=0;i<first;i++) h += '<div class="sl-cell o"></div>';
+  h += '<div class="sl-cal"><div class="sl-dowrow">' + ["日","月","火","水","木","金","土"].map(d=>'<div class="sl-dow">'+d+'</div>').join("") + '</div>';
+  // 予定バー用のイベント（セール＋毎月の切り替え日・ファーストデイ）
+  const evs = inMonth.map(x=>({shop:x.shop,name:x.name,s:x.s,e:x.e}));
   for(let d=1; d<=last; d++){
     const key = saleKey(saleYear,saleMonth,d);
-    const shops = [...new Set(onDay(key).map(x=>x.shop).concat(saleRecur(key).map(x=>x.shop)))];
-    h += '<div class="sl-cell'+(key===tkey?" today":"")+(key===saleSel?" sel":"")+'" data-k="'+key+'"><div>'+d+'</div><div class="sl-dots">'
-      + shops.slice(0,4).map(s=>'<span class="sl-dot" style="background:'+SALE_SHOPS[s].c+'"></span>').join("") + '</div></div>';
+    saleRecur(key).forEach(r=>{ if(r.shop==="sw"||r.shop==="yahoo") evs.push({shop:r.shop,name:r.name,s:key,e:key}); });
+  }
+  const weeks = Math.ceil((first+last)/7), MAXL = 3;
+  for(let w=0; w<weeks; w++){
+    const d0 = Math.max(1, w*7-first+1), d1 = Math.min(last, w*7-first+7);
+    const k0 = saleKey(saleYear,saleMonth,d0), k1 = saleKey(saleYear,saleMonth,d1);
+    const col = d => (d-1+first)%7;
+    const dayOf = k => Number(k.slice(8,10));
+    // この週に重なる予定を、開始が早い・長い順に並べてレーンに詰める
+    const segs = evs.filter(x=> x.s<=k1 && x.e>=k0).sort((p,q)=> p.s<q.s?-1: p.s>q.s?1: (q.e<p.e?-1:q.e>p.e?1:0)).map(x=>{
+      const c1 = col(x.s<k0?d0:dayOf(x.s)), c2 = col(x.e>k1?d1:dayOf(x.e));
+      return {x, c1, c2, cl:x.s<k0, cr:x.e>k1};
+    });
+    const lanes = [];
+    segs.forEach(sg=>{ let i=0; while(lanes[i] && lanes[i].some(o=> !(sg.c2<o.c1 || sg.c1>o.c2))) i++; (lanes[i]=lanes[i]||[]).push(sg); sg.lane=i; });
+    h += '<div class="sl-week">';
+    for(let c=0;c<7;c++){
+      const d = w*7-first+1+c;
+      if(d<1||d>last){ h += '<div class="sl-num o" style="grid-column:'+(c+1)+';grid-row:1"></div>'; continue; }
+      const key = saleKey(saleYear,saleMonth,d);
+      h += '<div class="sl-num'+(key===tkey?" today":"")+(key===saleSel?" sel":"")+'" data-k="'+key+'" style="grid-column:'+(c+1)+';grid-row:1"><span>'+d+'</span></div>';
+    }
+    segs.forEach(sg=>{
+      if(sg.lane>=MAXL) return;
+      const sk = sg.x.s<k0 ? k0 : sg.x.s;
+      h += '<div class="sl-bar'+(sg.cl?" cl":"")+(sg.cr?" cr":"")+'" data-k="'+sk+'" style="grid-column:'+(sg.c1+1)+' / '+(sg.c2+2)+';grid-row:'+(sg.lane+2)+';background:'+SALE_SHOPS[sg.x.shop].c+'">'+escH(sg.x.name)+'</div>';
+    });
+    // 3段に入りきらない予定は「+n」
+    for(let c=0;c<7;c++){
+      const n = segs.filter(sg=> sg.lane>=MAXL && sg.c1<=c && sg.c2>=c).length;
+      if(n) h += '<div class="sl-more" style="grid-column:'+(c+1)+';grid-row:'+(MAXL+2)+'">+'+n+'</div>';
+    }
+    h += '</div>';
   }
   h += '</div>';
   h += '<div class="sl-leg">' + Object.values(SALE_SHOPS).map(v=>'<span><i style="background:'+v.c+'"></i>'+v.n+'</span>').join("") + '</div>';
@@ -2658,7 +2703,7 @@ function renderSale(c){
   c.innerHTML = h;
   c.querySelector("#slPrev").onclick = ()=>{ saleMonth--; if(saleMonth<0){saleMonth=11;saleYear--;} saleSel=null; renderSale(c); };
   c.querySelector("#slNext").onclick = ()=>{ saleMonth++; if(saleMonth>11){saleMonth=0;saleYear++;} saleSel=null; renderSale(c); };
-  c.querySelectorAll(".sl-cell[data-k]").forEach(el=> el.onclick = ()=>{ saleSel = (saleSel===el.dataset.k)?null:el.dataset.k; renderSale(c); });
+  c.querySelectorAll(".sl-num[data-k], .sl-bar[data-k]").forEach(el=> el.onclick = ()=>{ saleSel = (saleSel===el.dataset.k)?null:el.dataset.k; renderSale(c); });
 }
 
 let calYear = new Date().getFullYear();
