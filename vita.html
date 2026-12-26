@@ -2314,6 +2314,7 @@ async function loadRemote(){
     const [st,ph]=await Promise.all([vapi('/vita/state'),vapi('/vita/photos')]);
     if(st.state){applySnap(st.state);lastSaved=snapJSON();} else lastSaved='';
     applyPhotoRows(ph.results||[]);
+    state.products=[];   // コスメは持ち物アプリで管理するため、この中のデータは消す（次の保存で空になる）
     remoteOk=true; setSync(true);
     await migrateLocal();
     return true;
