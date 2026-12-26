@@ -770,7 +770,8 @@ function categoryDetailHTML(name, total){
 
 
 // ---- 分析タブ ----
-let analysisChart = null;
+let analysisChart = null, analysisCharts = [];
+function destroyAnalysisCharts(){ analysisCharts.forEach(x=>{ try{x.destroy();}catch(e){} }); analysisCharts = []; if(analysisChart){ try{analysisChart.destroy();}catch(e){} analysisChart = null; } }
 function fiscalNowInfo(){   // 今日が属する会計月と、その月の経過日数
   const t = new Date(Date.now() + 9*3600*1000), y = t.getUTCFullYear(), m = t.getUTCMonth()+1, d = t.getUTCDate();
   let fy = y, fm = m; if(d >= 26){ fm++; if(fm > 12){ fm = 1; fy++; } }
@@ -784,7 +785,7 @@ async function renderAnalysisTab(c){
   let trend = lsGet(key);
   const draw = (tr)=>{
     if(state.tab !== "analysis" || state.month !== month) return;
-    if(analysisChart){ analysisChart.destroy(); analysisChart = null; }
+    destroyAnalysisCharts();
     const noB = !!lsGet("anNoBonus");
     const r = Analysis.compute(tr, month, fiscalNowInfo(), noB);
     const pd = lsGet("pots2") || {}; const goal = Number(pd.monthlyGoal) || 0;
@@ -800,6 +801,31 @@ async function renderAnalysisTab(c){
             { type:"line", label:"差額", data:r.series.map(x=>x.income>0 ? x.net : null), borderColor:"#3198d2", backgroundColor:"#3198d2", tension:.25, spanGaps:false } ] },
         options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom",labels:{boxWidth:10,font:{size:11}}}}, scales:{ y:{ ticks:{ callback:v=>(v/10000)+"万" } } } }
       });
+    }
+    // 支出の内訳ドーナツ
+    const dn = $("anDonut");
+    if(dn){
+      const pal = ["#3198d2","#6cc1ea","#b9b4f5","#ffb98a","#ff9fb4","#8fdcc3","#d5dbe3"];
+      const ent = Object.entries(r.cur.cats).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+      const top = ent.slice(0,6), rest = ent.slice(6).reduce((t,x)=>t+x[1],0);
+      if(rest>0) top.push(["その他",rest]);
+      analysisCharts.push(new Chart(dn.getContext("2d"), {
+        type:"doughnut",
+        data:{ labels:top.map(x=>x[0]), datasets:[{ data:top.map(x=>x[1]), backgroundColor:top.map((x,i)=>pal[i%pal.length]), borderWidth:3, borderColor:"#fff", hoverOffset:4 }] },
+        options:{ responsive:true, maintainAspectRatio:false, cutout:"70%", plugins:{ legend:{ position:"right", labels:{ boxWidth:9, boxHeight:9, usePointStyle:true, pointStyle:"circle", font:{size:11}, padding:8 } },
+          tooltip:{ callbacks:{ label:(i)=>" "+i.label+" "+yen(i.parsed)+"（"+Math.round(i.parsed/r.cur.expense*100)+"%）" } } } }
+      }));
+    }
+    // 使い道別の推移（積み上げ）
+    const sk = $("anStack");
+    if(sk){
+      const gs = Analysis.GROUPS.concat([{key:"other",label:"その他",color:"#c5d3a3"}]);
+      analysisCharts.push(new Chart(sk.getContext("2d"), {
+        type:"bar",
+        data:{ labels:r.series.map(x=>x.month.slice(2)), datasets:gs.map(g=>({ label:g.label, data:r.series.map(x=>x.groups[g.key]||0), backgroundColor:g.color, borderRadius:3, borderSkipped:false })) },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:"bottom", labels:{ boxWidth:9, boxHeight:9, usePointStyle:true, pointStyle:"circle", font:{size:10}, padding:8 } } },
+          scales:{ x:{ stacked:true, grid:{display:false}, border:{display:false} }, y:{ stacked:true, grid:{color:"#eef5fa"}, border:{display:false}, ticks:{ callback:v=>(v/10000)+"万", font:{size:10} } } } }
+      }));
     }
     const bb = $("anBonus");
     if(bb) bb.onclick = ()=>{ lsSet("anNoBonus", !noB); draw(tr); };
@@ -942,7 +968,7 @@ async function saveCategoryBudget(name, v){
 function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
-  if(analysisChart && state.tab !== "analysis"){ analysisChart.destroy(); analysisChart = null; }
+  if((analysisChart || analysisCharts.length) && state.tab !== "analysis"){ destroyAnalysisCharts(); }
 
   if(state.tab === "category"){
     const entries = Object.entries(s.byCategory)

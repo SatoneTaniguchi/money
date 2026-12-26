@@ -106,7 +106,44 @@
     }
     var res = { noBonus: !!noBonus, month: month, series: series, cur: cur, prev: prev, rows: rows, subscr: subscr, fixedSubs: fixedSubs, cut: cut, pace: pace, past: past.length };
     res.notes = insights(res);
+    res.advice = advice(res);
     return res;
+  }
+
+  // 「どこを押さえるか」：使い方から、減らしやすい順に3つ選ぶ（AIは使わない・計算だけ）
+  function advice(r) {
+    var c = r.cur, picks = [], diag = [], disc = function (name) { var g = SELF_KEYS[name]; return g === "var" || g === "self"; };
+    r.rows.forEach(function (x) {
+      if (!disc(x.name) || x.now < 3000) return;
+      var over = r.past && x.avg > 0 && x.now > x.avg * 1.15;
+      var save = over ? x.now - x.avg : Math.round(x.now * 0.1 / 100) * 100;
+      if (save < 500) return;
+      var top = r.cut.filter(function (k) { return k.key.split("／")[0] === x.name; })[0];
+      var why = over ? "ふだん（直近の平均）より " + sgn(x.dAvg) + " 多めです。まず平均に戻すところから。"
+                     : (SELF_KEYS[x.name] === "self" ? "好きに使えるぶん、一番調整しやすい枠です。1割だけ控えるなら。" : "毎日の積み重ねで大きい枠です。1割だけ見直すなら。");
+      if (top) why += " 中では「" + top.key.split("／")[1] + "」が " + yen(top.now) + "。";
+      picks.push({ name: x.name, save: save, why: why, over: over });
+    });
+    var subTotal = r.subscr.reduce(function (t, x) { return t + x[1]; }, 0);
+    var bigSub = r.subscr.slice().sort(function (a, b) { return b[1] - a[1]; })[0];
+    if (bigSub && bigSub[1] >= 500) picks.push({ name: "サブスク「" + bigSub[0] + "」", save: bigSub[1], why: "今月 " + yen(bigSub[1]) + "。最近使っていなければ、解約か下のプランへ。サブスク全体は月 " + yen(subTotal) + "（年 " + yen(subTotal * 12) + "）。", over: false });
+    picks.sort(function (a, b) { return b.save - a.save; });
+    picks = picks.slice(0, 3);
+    // 全体の診断（目安は一般的な家計の見方）
+    if (c.income > 0) {
+      if (c.rate != null) diag.push(c.rate >= 20 ? "貯蓄率 " + c.rate + "% は、目安の2割に届いていて良い水準です。"
+        : c.rate >= 10 ? "貯蓄率は " + c.rate + "%。目安の2割まで、あと " + yen(Math.max(0, c.income * 0.2 - c.net)) + " です。"
+        : "貯蓄率は " + c.rate + "% と低めです。まず下の「押さえどころ」から。");
+      var fr = pct(c.groups.fixed, c.income);
+      if (fr != null && fr > 35) diag.push("固定費が収入の " + fr + "%（目安は3〜4割）。通信・保険・サブスクは、一度見直すと毎月ずっと効きます。");
+      var sr = pct(c.groups.self, c.income);
+      if (sr != null && sr > 15) diag.push("「自分に使う」が収入の " + sr + "%。ここは気分で増えやすいので、月の上限を決めておくと安心です。");
+    }
+    if (r.pace && c.income > 0) {
+      var left = c.income - c.groups.fixed - c.groups.tax - c.groups.special - r.pace.forecast;
+      diag.push(left >= 0 ? "このペースだと月末に約 " + yen(left) + " 残る見込みです。" : "このペースだと月末に約 " + yen(-left) + " 足りなくなる見込みです。残りの日は変動費を控えめに。");
+    }
+    return { picks: picks, diag: diag };
   }
 
   function insights(r) {
@@ -147,6 +184,18 @@
     if (hasBonus) out.push('<div class="an-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>賞与を除いて見る</b><div class="an-foot" style="margin-top:2px">賞与と、その税金・社会保険を除くと、ふだんの月と比べやすくなります</div></div><button id="anBonus" class="an-tg' + (r.noBonus ? ' on' : '') + '">' + (r.noBonus ? "除いている" : "含めている") + '</button></div>');
     // ひとこと
     out.push(card(h("ひとこと") + '<ul class="an-notes">' + r.notes.map(function (t) { return "<li>" + t + "</li>"; }).join("") + '</ul>'));
+    // 押さえどころ（アドバイス）
+    var ad = r.advice;
+    if (ad && (ad.picks.length || ad.diag.length)) {
+      out.push(card(h("押さえどころ", "使い方からの提案")
+        + ad.picks.map(function (x, i) {
+            return '<div class="an-pick"><div class="no">' + (i + 1) + '</div><div class="bd"><div class="nm">' + esc(x.name)
+              + (x.over ? '<span class="tg">ふだんより多め</span>' : '') + '</div><div class="sv">月 <b class="tabular">' + yen(x.save) + '</b> ・年 <b class="tabular">' + yen(x.save * 12) + '</b> 浮く目安</div><div class="ws">' + esc(x.why) + '</div></div></div>';
+          }).join("")
+        + (ad.picks.length ? '' : '<div class="an-foot">いま優先して減らす候補は見つかりませんでした。</div>')
+        + (ad.diag.length ? '<ul class="an-notes" style="margin-top:10px">' + ad.diag.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul>' : '')
+        + '<div class="an-foot">浮く目安は「ふだんより多い分」か「その枠の1割」で計算しています。目安の割合は一般的な家計の見方です。</div>'));
+    }
     // 今月のまとめ
     var rateTxt = c.rate == null ? "—" : c.rate + "%";
     out.push(card(h("今月の収支", r.month)
@@ -174,6 +223,9 @@
       out.push(card(h("お金の流れ", "収入からどこへ行ったか")
         + rows.map(function (x) { return '<div class="an-flow"><span>' + esc(x[0]) + '</span><span class="tabular" style="color:' + x[2] + '">' + (x[1] < 0 ? "-" : "") + yen(Math.abs(x[1])) + '</span></div>'; }).join("")));
     }
+    // 支出の内訳（ドーナツ）と、使い道別の推移（積み上げ）
+    if (c.expense > 0) out.push(card(h("支出の内訳", "今月 " + yen(c.expense)) + '<div style="position:relative;height:220px"><canvas id="anDonut"></canvas><div class="an-dc"><div class="l">支出</div><div class="v tabular">' + yen(c.expense) + '</div></div></div>'));
+    out.push(card(h("使い道別の推移", "6か月") + '<div style="position:relative;height:200px"><canvas id="anStack"></canvas></div>'));
     // 推移
     out.push(card(h("6か月の推移", "収入と支出") + '<div style="position:relative;height:190px"><canvas id="anTrend"></canvas></div>'
       + '<div class="an-table"><div class="th"><span>月</span><span>収入</span><span>支出</span><span>差額</span><span>貯蓄率</span></div>'
@@ -229,6 +281,11 @@
 
   var CSS = ".an-card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}"
     + ".an-h{font-weight:700;color:var(--ink);margin-bottom:8px;display:flex;justify-content:space-between;align-items:baseline}.an-h span{font-weight:400;font-size:11px;color:var(--mute)}"
+    + ".an-pick{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line2)}.an-pick:last-of-type{border-bottom:0}"
+    + ".an-pick .no{flex:none;width:26px;height:26px;border-radius:50%;background:var(--navy,#3a4a63);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}"
+    + ".an-pick .nm{font-weight:700;font-size:14px}.an-pick .tg{font-size:10px;font-weight:700;color:#b7791f;background:#fdf1dc;border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:1px}"
+    + ".an-pick .sv{font-size:12.5px;margin-top:3px;color:var(--ink2)}.an-pick .sv b{color:var(--green)}.an-pick .ws{font-size:12px;color:var(--mute);margin-top:3px;line-height:1.6}"
+    + ".an-dc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none}.an-dc .l{font-size:11px;color:var(--mute)}.an-dc .v{font-size:20px;font-weight:800}"
     + ".an-notes{margin:0;padding-left:18px;color:var(--ink2);font-size:13px;line-height:1.7}.an-notes b{color:var(--brand-d)}"
     + ".an-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.an-grid .l{font-size:11px;color:var(--mute)}.an-grid .v{font-size:18px;font-weight:700}"
     + ".an-flow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px}.an-flow.sm{font-size:12px;color:var(--ink2)}"
@@ -238,6 +295,6 @@
     + ".an-tg{border:2px solid #111;border-radius:99px;background:#fff;color:#111;font-weight:800;padding:6px 12px;white-space:nowrap}.an-tg.on{background:var(--yellow,#e6ff3d)}"
     + ".an-goal{display:flex;gap:8px;margin-bottom:6px}.an-goal input{flex:1;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:14px;background:var(--cream);color:var(--ink)}.an-goal button{border:0;border-radius:10px;background:var(--brand);color:#fff;padding:8px 14px}";
 
-  root.Analysis = { compute: compute, html: html, css: CSS, monthsBack: monthsBack, yen: yen };
+  root.Analysis = { compute: compute, html: html, css: CSS, monthsBack: monthsBack, yen: yen, GROUPS: GROUPS };
   if (typeof module !== "undefined") module.exports = root.Analysis;
 })(typeof window !== "undefined" ? window : globalThis);
