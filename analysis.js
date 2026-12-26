@@ -177,13 +177,70 @@
     return '<div class="an-row"><div class="an-rl"><span>' + esc(label) + '</span><span class="tabular">' + right + '</span></div><div class="cbar"><i style="width:' + w + '%;background:' + color + '"></i></div></div>';
   }
 
+
+  // ---------- 「ひとこと」のグラフ版 ----------
+  function visual(r) {
+    var c = r.cur, p = r.prev, parts = [];
+    var disc = function (n) { var g = SELF_KEYS[n]; return g === "var" || g === "self"; };
+    // 見出し（いまの状態を1行で）
+    var head, tone;
+    if (c.income > 0) {
+      if (c.net >= 0) { head = "いまのところ <b>" + yen(c.net) + "</b> 残せています"; tone = "good"; }
+      else { head = "収入より <b>" + yen(-c.net) + "</b> 多く使っています"; tone = "bad"; }
+    } else if (c.expense > 0) { head = "今月は <b>" + yen(c.expense) + "</b> 使いました（収入はまだ）"; tone = "mid"; }
+    else { head = "今月はまだ支出がありません"; tone = "mid"; }
+    parts.push('<div class="vz-head ' + tone + '">' + head + '</div>');
+
+    // ① 先月との比較（横棒2本）
+    if (p && p.expense > 0 && c.expense > 0) {
+      var mx = Math.max(p.expense, c.expense), d = c.expense - p.expense;
+      var mid = r.pace && r.pace.elapsed < r.pace.total;
+      parts.push('<div class="vz-t">① 先月と比べると</div>'
+        + vbar("先月", p.expense, mx, "#c9ccd6", yen(p.expense))
+        + vbar("今月", c.expense, mx, d > 0 ? "var(--over)" : "var(--green)", yen(c.expense) + ' <i class="vz-d" style="color:' + (d > 0 ? "var(--over)" : "var(--green)") + '">' + sgn(d) + '</i>')
+        + '<div class="vz-a">' + (mid ? "月の途中（" + r.pace.elapsed + "/" + r.pace.total + "日）なので、これから増えます。" : (d > 0 ? "先月より増えています。下の②で、増えた所から戻すと早いです。" : "先月より抑えられています。この調子で。")) + '</div>');
+    }
+
+    // ② ふだんとの差（左＝少ない／右＝多い の中央線グラフ）
+    var dv = r.rows.filter(function (x) { return disc(x.name) && x.avg > 0 && (x.now || x.avg); })
+      .sort(function (a, b) { return Math.abs(b.dAvg) - Math.abs(a.dAvg); }).slice(0, 5);
+    if (dv.length) {
+      var dm = Math.max.apply(null, dv.map(function (x) { return Math.abs(x.dAvg); }).concat([1]));
+      parts.push('<div class="vz-t">② ふだん（直近の平均）との差</div><div class="vz-ax"><span>← 少ない</span><span>多い →</span></div>'
+        + dv.map(function (x) {
+            var w = Math.round(Math.abs(x.dAvg) / dm * 100) / 2, up = x.dAvg > 0;
+            return '<div class="vz-dv"><div class="nm">' + esc(x.name) + '</div><div class="tr"><i class="c"></i>'
+              + '<i class="b" style="' + (up ? "left:50%;" : "right:50%;") + 'width:' + w + '%;background:' + (up ? "var(--over)" : "var(--green)") + '"></i></div>'
+              + '<div class="vl tabular" style="color:' + (up ? "var(--over)" : "var(--green)") + '">' + sgn(x.dAvg) + '</div></div>';
+          }).join("")
+        + '<div class="vz-a">' + (function () {
+            var up = dv.filter(function (x) { return x.dAvg >= 1000; })[0];
+            if (up) return "<b>" + esc(up.name) + "</b> が一番多め。ふだんに戻すと <b>" + yen(up.dAvg) + "</b> 浮きます。" + (up.name === "交際・エンタメ" ? "人と会う分は大事なので、食事以外の遊びで調整を。" : "");
+            return "どれもふだん並みか、少なめです。";
+          })() + '</div>');
+    }
+
+    // ③ 月末ペース（進み具合の棒）
+    if (r.pace && r.pace.spent > 0) {
+      var pc = r.pace, mx3 = Math.max(pc.forecast, pc.spent, 1), left = c.income > 0 ? c.income - c.groups.fixed - c.groups.tax - c.groups.special - pc.forecast : null;
+      parts.push('<div class="vz-t">③ このペースだと月末は</div>'
+        + '<div class="vz-pace"><i class="now" style="width:' + (pc.spent / mx3 * 100) + '%"></i><i class="fc" style="width:' + (pc.forecast / mx3 * 100) + '%"></i></div>'
+        + '<div class="vz-ax"><span>いま <b class="tabular">' + yen(pc.spent) + '</b></span><span>月末の見込み <b class="tabular">' + yen(pc.forecast) + '</b></span></div>'
+        + '<div class="vz-a">' + (left == null ? "生活費と自分に使う分の予測です。" : left >= 0 ? "このまま行くと月末に約 <b>" + yen(left) + "</b> 残る見込みです。" : "このまま行くと約 <b>" + yen(-left) + "</b> 足りなくなりそう。残りの日は変動費を控えめに。") + '</div>');
+    }
+    return parts.join("");
+  }
+  function vbar(label, v, mx, color, right) {
+    return '<div class="vz-b"><span class="l">' + esc(label) + '</span><div class="tr"><i style="width:' + Math.max(2, v / mx * 100) + '%;background:' + color + '"></i></div><span class="r tabular">' + right + '</span></div>';
+  }
+
   function html(r, goal) {
     var c = r.cur, out = [];
     // 賞与の切り替え
     var hasBonus = r.series.some(function (x) { return x.bonusIncome > 0; });
     if (hasBonus) out.push('<div class="an-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>賞与を除いて見る</b><div class="an-foot" style="margin-top:2px">賞与と、その税金・社会保険を除くと、ふだんの月と比べやすくなります</div></div><button id="anBonus" class="an-tg' + (r.noBonus ? ' on' : '') + '">' + (r.noBonus ? "除いている" : "含めている") + '</button></div>');
-    // ひとこと
-    out.push(card(h("ひとこと") + '<ul class="an-notes">' + r.notes.map(function (t) { return "<li>" + t + "</li>"; }).join("") + '</ul>'));
+    // ひとこと：文章を並べず、グラフ3つ＋ひと言アドバイスで見せる
+    out.push(card(h("ひとこと", "グラフでひと目で") + visual(r)));
     // 押さえどころ（アドバイス）
     var ad = r.advice;
     if (ad && (ad.picks.length || ad.diag.length)) {
@@ -286,6 +343,12 @@
     + ".an-pick .nm{font-weight:700;font-size:14px}.an-pick .tg{font-size:10px;font-weight:700;color:#b7791f;background:#fdf1dc;border-radius:99px;padding:1px 7px;margin-left:6px;vertical-align:1px}"
     + ".an-pick .sv{font-size:12.5px;margin-top:3px;color:var(--ink2)}.an-pick .sv b{color:var(--green)}.an-pick .ws{font-size:12px;color:var(--mute);margin-top:3px;line-height:1.6}"
     + ".an-dc{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none}.an-dc .l{font-size:11px;color:var(--mute)}.an-dc .v{font-size:20px;font-weight:800}"
+    + ".vz-head{font-size:16px;line-height:1.5;padding:10px 12px;border-radius:12px;margin-bottom:6px}.vz-head.good{background:#e3f6ea}.vz-head.bad{background:#fde6e6}.vz-head.mid{background:#f0f1f5}.vz-head b{font-size:19px}"
+    + ".vz-t{font-weight:700;font-size:13px;margin:14px 0 6px}.vz-a{font-size:12.5px;color:var(--ink2);background:#f6f7fb;border-radius:10px;padding:8px 10px;margin-top:8px;line-height:1.6}.vz-a b{color:var(--ink)}"
+    + ".vz-b{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;margin:5px 0;font-size:12px}.vz-b .tr{height:14px;background:#eef0f5;border-radius:99px;overflow:hidden}.vz-b .tr i{display:block;height:100%;border-radius:99px}.vz-d{font-style:normal;font-size:11px;margin-left:4px}"
+    + ".vz-ax{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin:2px 0}"
+    + ".vz-dv{display:grid;grid-template-columns:76px 1fr 64px;gap:6px;align-items:center;margin:5px 0;font-size:12px}.vz-dv .tr{position:relative;height:14px;background:#eef0f5;border-radius:99px}.vz-dv .tr .c{position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:#9aa0b0}.vz-dv .tr .b{position:absolute;top:0;bottom:0;border-radius:99px}.vz-dv .vl{text-align:right;font-weight:700}"
+    + ".vz-pace{position:relative;height:18px;background:#eef0f5;border-radius:99px;overflow:hidden}.vz-pace i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}.vz-pace .fc{background:repeating-linear-gradient(45deg,#ffd9a8,#ffd9a8 6px,#ffe9cc 6px,#ffe9cc 12px)}.vz-pace .now{background:#ff9a3c;z-index:1}"
     + ".an-notes{margin:0;padding-left:18px;color:var(--ink2);font-size:13px;line-height:1.7}.an-notes b{color:var(--brand-d)}"
     + ".an-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.an-grid .l{font-size:11px;color:var(--mute)}.an-grid .v{font-size:18px;font-weight:700}"
     + ".an-flow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line2);font-size:13px}.an-flow.sm{font-size:12px;color:var(--ink2)}"
