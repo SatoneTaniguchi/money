@@ -1118,7 +1118,7 @@ img { display: block; }
 
   <!-- ④ DIARY LIST ────────────────────────────────────────────────────────── -->
   <div class="screen" id="screen-diary">
-    <button class="fab-add" aria-label="日記を追加" onclick="switchTab('logentry', document.querySelector('.tab[data-tab=logentry]'))">＋</button>
+    <button class="fab-add" aria-label="日記を追加" onclick="dmNew()">＋</button>
     <div class="filter-bar">
       <button class="filter-btn" onclick="filterDiary('week',this)">直近1週間</button>
       <button class="filter-btn"        onclick="filterDiary('month',this)">今月</button>
@@ -2505,7 +2505,7 @@ function dmEdit() {
   dmEditState = { file: null, clear: false, genres: new Set(d.genres || []), photoUrl: d.imageUrl || '' };
   const sel = (id, v) => `<select id="${id}"><option value="">（なし）</option>${[-3,-2,-1,0,1,2,3].map(n => `<option value="${n}"${v === n ? ' selected' : ''}>${n > 0 ? '+' + n : n}</option>`).join('')}</select>`;
   const dstr = d.date ? d.date.slice(0, 10) : '';
-  panel.innerHTML = `<div class="dm-head"><div class="dm-t"><div class="dm-n">✏️ 日記を編集</div></div><button class="dm-btn" onclick="dmRenderView()">やめる</button></div>`
+  panel.innerHTML = `<div class="dm-head"><div class="dm-t"><div class="dm-n">${d._new ? '✏️ 日記を追加' : '✏️ 日記を編集'}</div></div><button class="dm-btn" onclick="${d._new ? 'closeDiaryModal()' : 'dmRenderView()'}">やめる</button></div>`
     + `<div class="dm-body dm-edit">`
     + `<label>写真</label><div id="dmEPh"></div><div class="dm-row"><button class="dm-btn" onclick="document.getElementById('dmFile').click()">📷 写真をえらぶ</button><button class="dm-btn dng" onclick="dmClearPhoto()">写真を外す</button></div><input type="file" id="dmFile" accept="image/*" style="display:none" onchange="dmPickPhoto(this)">`
     + `<label>タイトル</label><input type="text" id="dmTitle" value="${esc(d.title || '')}">`
@@ -2516,11 +2516,27 @@ function dmEdit() {
     + `<label>💡 学び</label><textarea id="dmL">${esc(d.learning || '')}</textarea>`
     + `<label>🎯 Next Action</label><input type="text" id="dmNA" value="${esc(d.nextAction || '')}">`
     + `<label>📝 本文</label><textarea id="dmBody" rows="5" placeholder="読み込み中…" ${d._bodyOk ? '' : 'disabled'}>${esc(d._body || '')}</textarea>`
+    + (d._new ? `<label>今日の気分</label><select id="dmMood"><option value="">（なし）</option>${[1,2,3,4,5].map(n => `<option value="${n}">${'★'.repeat(n)} ${n}</option>`).join('')}</select>` : '')
     + `<div class="dm-row"><div><label>快適度</label>${sel('dmC', d.comfort)}</div><div><label>エネルギー</label>${sel('dmE', d.energy)}</div></div>`
     + `<label>ジャンル</label><div class="chip-row" id="dmGenres">${DM_GENRES.map(g => `<button class="gchip${dmEditState.genres.has(g) ? ' on' : ''}" onclick="dmToggleGenre(this)">${esc(g)}</button>`).join('')}</div>`
-    + `<div class="dm-acts"><button class="dm-btn" onclick="dmRenderView()">やめる</button><button class="dm-btn pri" id="dmSaveBtn" onclick="dmSave()">保存する</button></div></div>`;
+    + `<div class="dm-acts"><button class="dm-btn" onclick="${d._new ? 'closeDiaryModal()' : 'dmRenderView()'}">やめる</button><button class="dm-btn pri" id="dmSaveBtn" onclick="dmSave()">保存する</button></div></div>`;
   dmPaintPhoto();
+  if (d._new) return;
   if (!d._bodyOk) workerFetch('/diary/' + d.id).then(j => { d._body = j.body || ''; d._bodyOk = true; const t = document.getElementById('dmBody'); if (t) { t.disabled = false; t.placeholder = ''; if (!t.value) t.value = d._body; } }).catch(() => { const t = document.getElementById('dmBody'); if (t) t.placeholder = '本文を読み込めなかったので、本文は変えられません'; });
+}
+function dmNew() {
+  const now = new Date(Date.now() + 9 * 3600000);
+  dmCur = { id: null, _new: true, title: '', date: now.toISOString().slice(0, 10), genres: [], _bodyOk: true, _body: '' };
+  closeDiaryModal(true);
+  const ov = document.createElement('div');
+  ov.className = 'dm-ov'; ov.id = 'dmOv';
+  ov.onclick = (ev) => { if (ev.target === ov) closeDiaryModal(); };
+  const panel = document.createElement('div');
+  panel.className = 'dm-panel';
+  ov.appendChild(panel);
+  document.body.appendChild(ov);
+  document.body.style.overflow = 'hidden';
+  dmEdit();
 }
 function dmPaintPhoto() {
   const el = document.getElementById('dmEPh'); if (!el || !dmEditState) return;
@@ -2549,6 +2565,20 @@ async function dmSave() {
       aiDraft: false,
     };
     const dd = document.getElementById('dmDate').value; if (dd) payload.date = dd;
+    if (d._new) {
+      if (!dd) throw new Error('日付を入れてください');
+      if (!payload.good1 && !document.getElementById('dmBody').value.trim() && !payload.title) throw new Error('内容を入力してください');
+      delete payload.id; delete payload.aiDraft;
+      const mv = document.getElementById('dmMood').value; if (mv) payload.mood = Number(mv);
+      payload.body = document.getElementById('dmBody').value.trim();
+      if (st.file) payload.fileId = await uploadFileToNotion(st.file, 'diary');
+      await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      dmEditState = null; dmCur = null;
+      closeDiaryModal();
+      showToast('日記を保存しました ✦', 'ok');
+      reloadDiaryView();
+      return;
+    }
     const bodyEl = document.getElementById('dmBody');
     if (d._bodyOk && !bodyEl.disabled && bodyEl.value !== (d._body || '')) payload.body = bodyEl.value;
     if (st.file) payload.fileId = await uploadFileToNotion(st.file, 'diary');
