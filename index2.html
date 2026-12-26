@@ -306,6 +306,7 @@
   .ilog-tx-cat{font-size:11px;color:var(--sub);flex-shrink:0}
 
 
+  .sw-tag{font-size:8px;font-weight:700;color:#fff;background:var(--navy2);border-radius:99px;padding:0 4px;vertical-align:1px}
   /* ---- お得カレンダー ---- */
   .sl-nav{display:flex;align-items:center;justify-content:space-between;padding:0 4px 10px}
   .sl-nav button{background:none;border:none;font-size:18px;color:var(--ink);cursor:pointer;padding:4px 8px}
@@ -2498,7 +2499,7 @@ function renderBills(c){
 // 日付は 2026-12 ～ 2027-12。発表されたら st を "ok" に直して日付を合わせる。最終更新 2026-12-26
 const SALE_SHOPS = {
   rakuten:{n:"楽天", c:"#e76f7a"}, amazon:{n:"Amazon", c:"#f2a541"}, zozo:{n:"ZOZO", c:"#5b6677"},
-  yodo:{n:"ヨドバシ", c:"#8e7cc3"}, yahoo:{n:"Yahoo!", c:"#6aa3e8"}, other:{n:"その他", c:"#5fb08a"}
+  yodo:{n:"ヨドバシ", c:"#8e7cc3"}, yahoo:{n:"Yahoo!", c:"#6aa3e8"}, other:{n:"その他", c:"#5fb08a"}, sw:{n:"切り替え日", c:"#3a4a63"}
 };
 const SALES = [
   {shop:"other",  name:"ユニクロ 年末祭", s:"2026-12-18", e:"2026-12-31", st:"ok", m:"全国の店舗とオンライン。ヒートテックなど冬物が特価"},
@@ -2536,6 +2537,7 @@ function saleKey(y,m,d){ return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).
 function saleRecur(key){ // 毎月の固定日
   const d = Number(key.slice(8,10)), r = [];
   if(d%5===0) r.push({shop:"rakuten", name:"5と0のつく日", m:"楽天カード払い＋エントリーでポイント4倍"});
+  if(d===26){ const nm = (Number(key.slice(5,7))%12)+1; r.push({shop:"sw", name:"家計簿の切り替え日", m:"この日から"+nm+"月分が始まり、支出が¥0に戻ります（前の月は25日で締め）"}); }
   if(d===1) r.push({shop:"yahoo", name:"ファーストデイ", m:"毎月1日。条件を満たすとPayPayポイント上乗せ（内容は月ごとに確認）"});
   return r;
 }
@@ -2575,7 +2577,7 @@ function renderSale(c){
     h += '<div style="font-size:12px;font-weight:700;margin:4px 4px 0">'+(saleMonth+1)+'月のセール一覧</div>';
   }
   h += inMonth.length ? inMonth.map(x=>card(x)).join("") : '<div class="empty" style="padding:14px 0">この月に載せている予定はありません</div>';
-  h += '<div class="sl-note">・「発表済み」は公式に日程が出ているもの。「例年この時期」は毎年ほぼ同じ時期のもの。「予想」は昨年の同じ曜日からの見込みで、発表されたら直します。<br>・5と0のつく日（5・10・15・20・25・30日）と毎月1日のファーストデイは、カレンダーの点だけで示しています。<br>・最終更新 2026年12月26日</div>';
+  h += '<div class="sl-note">・「発表済み」は公式に日程が出ているもの。「例年この時期」は毎年ほぼ同じ時期のもの。「予想」は昨年の同じ曜日からの見込みで、発表されたら直します。<br>・5と0のつく日（5・10・15・20・25・30日）、毎月1日のファーストデイ、毎月26日の切り替え日（支出が¥0に戻る日）は、カレンダーの点だけで示しています。<br>・最終更新 2026年12月26日</div>';
   c.innerHTML = h;
   c.querySelector("#slPrev").onclick = ()=>{ saleMonth--; if(saleMonth<0){saleMonth=11;saleYear--;} saleSel=null; renderSale(c); };
   c.querySelector("#slNext").onclick = ()=>{ saleMonth++; if(saleMonth>11){saleMonth=0;saleYear++;} saleSel=null; renderSale(c); };
@@ -2642,7 +2644,7 @@ function renderCalendar(c){
                         .reduce((s,t)=>s+t.amount,0);
     const hasNMD = txs.some(t=> isNMDCategory(t.category, t.kind));
     html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+'" data-key="'+key+'">';
-    html += '<div class="cday">'+d+'</div>';
+    html += '<div class="cday">'+d+(d===26?' <span class="sw-tag">切替</span>':'')+'</div>';
     if(txs.length||bls.length){
       html += '<div class="cdots">';
       txs.slice(0,3).forEach(()=>{ html+='<span class="cdot-tx"></span>'; });
