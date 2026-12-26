@@ -452,7 +452,20 @@ img { display: block; }
 .tag.pos { color: #2e8a6a; border-color: rgba(74,171,138,.4); background: rgba(74,171,138,.10); }
 .tag.neg { color: #c85f7c; border-color: rgba(217,107,154,.4); background: rgba(217,107,154,.10); }
 
-.card-img { width: 100%; height: 150px; object-fit: cover; }
+.card-img { width: 100%; height: 150px; object-fit: cover; cursor: zoom-in; }
+.det-photo { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; cursor: zoom-in; }
+.day-extra { margin-top: 4px; border-top: 1px solid var(--border); padding-top: 4px; }
+.ex-load, .ex-none { font-size: 12px; color: var(--text3); padding: 6px 0; }
+.ex-tw { display: flex; gap: 8px; font-size: 13px; padding: 6px 0; line-height: 1.6; }
+.ex-t { flex: none; font-size: 11px; color: var(--text3); width: 36px; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.ex-img { display: block; width: 100%; max-width: 260px; border-radius: 10px; margin-top: 6px; cursor: zoom-in; }
+.ex-sum { font-size: 13px; font-weight: 700; padding: 4px 0; }
+.ex-tx { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.ex-n { font-size: 11px; color: var(--text3); }
+.ex-a { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.photo-ov { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.photo-ov img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+
 .card-body { padding: 10px 15px 13px; cursor: pointer; }
 .good-title {
   font-size: 10px; font-weight: 700;
@@ -1044,6 +1057,7 @@ img { display: block; }
 <div class="toast" id="toast"></div>
 
 <!-- ── SCRIPTS ────────────────────────────────────────────────────────────── -->
+<script src="fiscal.js"></script>
 <script>
 'use strict';
 
@@ -1922,7 +1936,7 @@ function renderDiaryCards() {
     }).join('');
 
     const imgHtml = d.imageUrl
-      ? `<img class="card-img" src="${esc(d.imageUrl)}" alt="photo" loading="lazy">`
+      ? `<img class="card-img" src="${esc(d.imageUrl)}" alt="photo" loading="lazy" onclick="openPhoto(this.src)">`
       : '';
 
     // サマリー: 3グット（1行目のみ）
@@ -1969,6 +1983,7 @@ function renderDiaryCards() {
           </div>
         </div>
         <div class="card-detail" id="det-${i}">
+          ${d.imageUrl ? `<img class="det-photo" src="${esc(d.imageUrl)}" alt="photo" onclick="openPhoto(this.src)">` : ''}
           ${detailGoods}
           ${d.learning ? `
             <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
@@ -1980,13 +1995,78 @@ function renderDiaryCards() {
               <div class="detail-label">🎯 Next Action</div>
               <div class="detail-text">${esc(d.nextAction)}</div>
             </div>` : ''}
+          <div class="day-extra" id="ex-${i}" data-date="${esc((d.date || '').slice(0,10))}"><div class="ex-load">その日のつぶやき・お金を読み込み中…</div></div>
         </div>
       </div>`;
   }).join('');
 }
 
 function toggleDetail(id) {
-  document.getElementById(id)?.classList.toggle('open');
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle('open');
+  if (el.classList.contains('open')) loadDayExtra(id.replace('det-', 'ex-'));
+}
+
+// ─── その日のつぶやき（写真つき）とお金 ───────────────────────────────
+const dayExCache = { tweets: {}, month: {} };
+const yenFmt = n => '¥' + Math.round(n).toLocaleString();
+function openPhoto(src) {
+  const o = document.createElement('div');
+  o.className = 'photo-ov';
+  o.onclick = () => o.remove();
+  o.innerHTML = '<img src="' + esc(src) + '" alt="">';
+  document.body.appendChild(o);
+}
+async function loadDayExtra(exId) {
+  const el = document.getElementById(exId);
+  if (!el || el.dataset.loaded) return;
+  const ds = el.dataset.date;
+  if (!ds) { el.innerHTML = ''; el.dataset.loaded = '1'; return; }
+  el.dataset.loaded = '1';
+  const fm = fiscalMonthOf(ds);
+  const [tw, mo] = await Promise.allSettled([
+    dayExCache.tweets[ds] || workerFetch('/tweets?date=' + ds).then(j => (dayExCache.tweets[ds] = j)),
+    dayExCache.month[fm] || workerFetch('/summary?month=' + fm).then(j => (dayExCache.month[fm] = j)),
+  ]);
+  let html = '';
+  // つぶやき
+  html += '<div class="detail-label" style="margin-top:12px">💬 この日のつぶやき</div>';
+  if (tw.status === 'fulfilled') {
+    const list = (tw.value.results || []).map(p => {
+      const pr = p.properties || {};
+      const text = ((pr['title'] && pr['title'].title) || (pr['名前'] && pr['名前'].title) || []).map(t => t.plain_text).join('');
+      const d = new Date(p.created_time);
+      return { time: d.getHours() + ':' + pad(d.getMinutes()), text, img: (pr['Photo'] && pr['Photo'].url) || '' };
+    }).sort((a, b) => a.time.localeCompare(b.time, undefined, { numeric: true }));
+    html += list.length ? list.map(t =>
+      '<div class="ex-tw"><span class="ex-t">' + t.time + '</span><div>' + esc(t.text)
+      + (t.img ? '<img class="ex-img" loading="lazy" src="' + esc(t.img) + '" alt="" onclick="openPhoto(this.src)">' : '') + '</div></div>').join('')
+      : '<div class="ex-none">つぶやきはありません</div>';
+  } else {
+    html += '<div class="ex-none">読み込めませんでした</div>';
+  }
+  // お金
+  html += '<div class="detail-label" style="margin-top:12px">💴 この日のお金</div>';
+  if (mo.status === 'fulfilled') {
+    const list = (mo.value.transactions || []).filter(t => String(t.date || '').slice(0, 10) === ds);
+    if (!list.length) {
+      html += '<div class="ex-none">記録はありません</div>';
+    } else {
+      let out = 0;
+      const rows = list.map(t => {
+        const inc = String(t.kind || '').includes('収入');
+        const skip = t.category === '立て替え' || String(t.kind || '').includes('立');
+        if (!inc && !skip) out += t.amount;
+        return '<div class="ex-tx"><div>' + esc((t.category || '') + (t.subcategory ? '・' + t.subcategory : '')) + (t.memo ? '<div class="ex-n">' + esc(t.memo) + '</div>' : '')
+          + '</div><div class="ex-a" style="color:' + (inc ? 'var(--green,#2e9e6b)' : 'inherit') + '">' + (inc ? '+' : '') + yenFmt(t.amount) + '</div></div>';
+      });
+      html += '<div class="ex-sum">使った ' + yenFmt(out) + '</div>' + rows.join('');
+    }
+  } else {
+    html += '<div class="ex-none">読み込めませんでした</div>';
+  }
+  el.innerHTML = html;
 }
 
 /*
