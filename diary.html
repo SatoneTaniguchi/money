@@ -860,6 +860,13 @@ img { display: block; }
 .dm-edit .gchip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
 .dm-edit .dm-acts { display:flex; gap:8px; margin-top:16px; }
 .dm-edit .dm-acts .dm-btn { flex:1; padding:11px; font-size:14px; }
+/* モーダルは横に動かさない */
+.dm-panel { overflow-x:hidden; overscroll-behavior:contain; touch-action:pan-y; }
+.dm-panel * { max-width:100%; box-sizing:border-box; }
+.dm-edit { padding-bottom:28px; }
+.dm-edit input, .dm-edit textarea, .dm-edit select { width:100%; min-width:0; }
+.dm-ov { overflow:hidden; touch-action:none; }
+.dm-ov .dm-panel { touch-action:pan-y; }
 </style>
 <script src="auth.js"></script>
 <link rel="stylesheet" href="theme.css">
