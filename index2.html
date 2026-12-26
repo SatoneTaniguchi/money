@@ -2602,7 +2602,7 @@ function renderBills(c){
 // 日付は 2026-12 ～ 2027-12。発表されたら st を "ok" に直して日付を合わせる。最終更新 2026-12-26
 const SALE_SHOPS = {
   rakuten:{n:"楽天", c:"#e76f7a"}, amazon:{n:"Amazon", c:"#f2a541"}, zozo:{n:"ZOZO", c:"#5b6677"},
-  yodo:{n:"ヨドバシ", c:"#8e7cc3"}, yahoo:{n:"Yahoo!", c:"#6aa3e8"}, other:{n:"ユニクロ等", c:"#5fb08a"}, qoo10:{n:"Qoo10", c:"#e8590c"}, tokyo:{n:"東京都", c:"#3b5bdb"}, outlet:{n:"アウトレット", c:"#2b9aa0"}, store:{n:"店舗・百貨店", c:"#b58a5a"}, sw:{n:"切り替え日", c:"#3a4a63"}
+  yodo:{n:"ヨドバシ", c:"#8e7cc3"}, yahoo:{n:"Yahoo!", c:"#6aa3e8"}, other:{n:"ユニクロ等", c:"#5fb08a"}, pay:{n:"スマホ決済", c:"#7b61ff"}, gov:{n:"国の施策", c:"#4d7c0f"}, qoo10:{n:"Qoo10", c:"#e8590c"}, tokyo:{n:"東京都", c:"#3b5bdb"}, outlet:{n:"アウトレット", c:"#2b9aa0"}, store:{n:"店舗・百貨店", c:"#b58a5a"}, sw:{n:"切り替え日", c:"#3a4a63"}
 };
 const SALES = [
   {shop:"other",  name:"ユニクロ 年末祭", s:"2026-12-18", e:"2026-12-31", st:"ok", m:"全国の店舗とオンライン。ヒートテックなど冬物が特価"},
@@ -2625,6 +2625,11 @@ const SALES = [
   {shop:"rakuten",name:"お買い物マラソン 後半", s:"2027-01-24", e:"2027-01-29", st:"rt", m:"例年1/24 20:00〜1/29 1:59"},
   {shop:"tokyo",  name:"東京アプリ生活応援事業（11,000pt）", s:"2026-02-02", e:"2027-04-01", st:"ok", nobar:true, m:"都内在住の15歳以上・マイナンバーカード所持者が、東京アプリで本人確認をすると東京ポイント11,000ptがもらえる（2027/4/1まで）。au PAY・dポイント・楽天ペイ・Vポイント・メルカリ・PayPay・WAON POINTに交換できる。まだなら期限前に申込"},
   {shop:"tokyo",  name:"ToKoPo 入会キャンペーン", s:"2027-01-12", e:"2027-01-12", st:"ok", m:"1/12から、ToKoPoポイントが最大1,200pt獲得できる入会キャンペーン（東京都発表）。終了日は未確認"},
+  {shop:"gov",    name:"電気・ガス料金の値引き（冬）", s:"2026-12-01", e:"2027-02-28", st:"ok", nobar:true, m:"国の支援。申請不要で請求額から自動で引かれる。対象は2026年12月〜2027年2月の使用分。電気は12月使用分が1円/kWh、1・2月使用分が4.5円/kWh、都市ガスは12月分4円/㎥、1・2月分18円/㎥。請求では2027年1〜3月分に反映される"},
+  {shop:"pay",    name:"楽天ペイ 5と0のつく日 全額還元＋買い回り（〜1/5）", s:"2026-12-01", e:"2027-01-05", st:"ok", m:"要エントリー。5・10・15・20・25・30日にコード・QR払い合計100円以上で、抽選100名に利用額を全額還元（1日1万pt上限）。異なる3店舗以上・合計500円以上の買い回りで抽選100名に1万pt。1/5 9:59まで"},
+  {shop:"pay",    name:"楽天ペイ チャージ抽選・ポイントカード2倍（〜1/5）", s:"2026-12-01", e:"2027-01-05", st:"ok", nobar:true, m:"要エントリー。毎日1,000円以上チャージで抽選50名にチャージ額を全額還元。楽天ペイアプリのポイントカード提示でポイント2倍（初回は全員、既存は抽選2万名・上限200pt）。オートチャージ利用者向けの200万pt山分けもある"},
+  {shop:"pay",    name:"パンパース 最大40%還元（楽天ペイ）", s:"2026-11-01", e:"2026-12-31", st:"ok", m:"対象商品が30%または40%還元（期間上限3,000pt）。エントリー不要。店舗で楽天ポイントカード提示または楽天ペイ決済が必要。楽天市場は対象外"},
+  {shop:"pay",    name:"セブン-イレブン新年祭 PayPayジャンボ", s:"2026-12-26", e:"2027-01-03", st:"ok", m:"セブン-イレブンで税込700円以上をPayPayで1回払うと、1〜3等のいずれかが必ず当たる。1等は最大全額（上限10万pt）がPayPayポイントで戻る"},
   {shop:"tokyo",  name:"日暮里・舎人ライナー 冬の時差Biz", s:"2027-01-18", e:"2027-03-12", st:"ok", m:"平日のみ（38日間）。ToKoPo会員が記名式PASMOで、始発〜7:30または9:30〜10:30に降車するとポイント。対象は日暮里・舎人ライナー各駅"},
   {shop:"qoo10",  name:"20%メガ割（2月末〜3月）", s:"2027-02-26", e:"2027-03-10", st:"ex", m:"年4回開催。2026年の1回目は3/11まで。2027年の日程は未発表で、同じ時期の見込み。最大1万円引きの20%クーポンを3回に分けて配布"},
   {shop:"qoo10",  name:"20%メガ割（5月末〜6月）", s:"2027-05-28", e:"2027-06-09", st:"ex", m:"2026年は5/29〜6/10。同じ時期の見込み（未発表）"},
@@ -2654,6 +2659,9 @@ function saleRecur(key){ // 毎月の固定日
   const d = Number(key.slice(8,10)), r = [];
   if(d%5===0) r.push({shop:"rakuten", name:"5と0のつく日", m:"楽天カード払い＋エントリーでポイント4倍"});
   if(d===kjSwitchDay(Number(key.slice(0,4)), Number(key.slice(5,7)))){ const nm = (Number(key.slice(5,7))%12)+1; r.push({shop:"sw", name:"家計簿の切り替え日", m:"この日から"+nm+"月分が始まり、支出が¥0に戻ります（26日。土日祝なら直前の平日。給料日に合わせています）"}); }
+  const yy=Number(key.slice(0,4)), mm=Number(key.slice(5,7)), lastD=new Date(yy,mm,0).getDate();
+  if(d===20 || d===30 || (mm===2 && d===lastD && lastD<30)) r.push({shop:"store", name:"イオン感謝デー 5%OFF", m:"毎月20日・30日（2月は28日）。イオンカード・WAON・AEON Pay払いで買い物が5%OFF。ビール類・書籍・ゲーム機などは対象外"});
+  if(d===10) r.push({shop:"store", name:"イオン ありが10デー", m:"毎月10日。AEON Pay・Apple Payで払うとWAON POINTが通常の10倍（5%還元）。一部地域は対象外"});
   if(d===1) r.push({shop:"yahoo", name:"ファーストデイ", m:"毎月1日。条件を満たすとPayPayポイント上乗せ（内容は月ごとに確認）"});
   return r;
 }
@@ -2795,7 +2803,7 @@ function renderCalendar(c){
   // ── 週ごとの行：日付＋その日の支出、その下にセール等の予定バー（Googleカレンダー風）──
   const kS = ymd(days[0]), kE = ymd(days[days.length-1]);
   const evs = SALES.filter(x=> x.s<=kE && x.e>=kS && !x.nobar).map(x=>({shop:x.shop,name:x.name,s:x.s,e:x.e}));
-  days.forEach(dt=>{ const key = ymd(dt); saleRecur(key).forEach(r=>{ if(r.shop==="yahoo") evs.push({shop:r.shop,name:r.name,s:key,e:key}); }); });
+  days.forEach(dt=>{ const key = ymd(dt); saleRecur(key).forEach(r=>{ if(r.shop==="yahoo"||r.shop==="store") evs.push({shop:r.shop,name:r.name,s:key,e:key}); }); });
   evs.push({shop:"sw", name:"切替日", s:startS, e:startS});
   const barLabel = x => x.shop==="sw" ? x.name : (x.shop==="other" ? x.name : SALE_SHOPS[x.shop].n+"｜"+x.name);
   const off = sd.getDay(), weeks = Math.ceil((off+days.length)/7), MAXL = 3;
