@@ -534,6 +534,7 @@
 </div>
 
 <script src="icons.js"></script>
+<script src="fiscal.js"></script>
 <script src="analysis.js"></script>
 <script>
 // ============================================================
@@ -544,10 +545,8 @@ const API = "https://dry-shadow-b5c5.fituni19taniguchi.workers.dev";
 // ---- 状態 ----
 // 今日の日付が属する「会計月」(26日始まり)を返す
 function currentFiscalMonth(){
-  const now = new Date();
-  let y = now.getFullYear(), m = now.getMonth()+1, d = now.getDate();
-  if(d >= 26){ m += 1; if(m > 12){ m = 1; y += 1; } }
-  return y + "-" + String(m).padStart(2,"0");
+  const t = new Date(Date.now() + 9*3600*1000);
+  return fiscalMonthOf(t.getUTCFullYear()+"-"+String(t.getUTCMonth()+1).padStart(2,"0")+"-"+String(t.getUTCDate()).padStart(2,"0"));
 }
 
 let state = {
@@ -774,10 +773,10 @@ let analysisChart = null, analysisCharts = [];
 function destroyAnalysisCharts(){ analysisCharts.forEach(x=>{ try{x.destroy();}catch(e){} }); analysisCharts = []; if(analysisChart){ try{analysisChart.destroy();}catch(e){} analysisChart = null; } }
 function fiscalNowInfo(){   // 今日が属する会計月と、その月の経過日数
   const t = new Date(Date.now() + 9*3600*1000), y = t.getUTCFullYear(), m = t.getUTCMonth()+1, d = t.getUTCDate();
-  let fy = y, fm = m; if(d >= 26){ fm++; if(fm > 12){ fm = 1; fy++; } }
-  const start = Date.UTC(fm===1 ? fy-1 : fy, fm===1 ? 11 : fm-2, 26), end = Date.UTC(fy, fm-1, 26);
-  const today = Date.UTC(y, m-1, d);
-  return { month: fy+"-"+String(fm).padStart(2,"0"), elapsed: Math.floor((today-start)/864e5)+1, total: Math.round((end-start)/864e5) };
+  const month = fiscalMonthOf(y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0"));
+  const u = s => { const a = s.split("-").map(Number); return Date.UTC(a[0], a[1]-1, a[2]); };
+  const start = u(fiscalStartDate(month)), end = u(fiscalEndDate(month)), today = Date.UTC(y, m-1, d);
+  return { month: month, elapsed: Math.floor((today-start)/864e5)+1, total: Math.round((end-start)/864e5) };
 }
 async function renderAnalysisTab(c){
   const month = state.month, list = Analysis.monthsBack(month, 6);
@@ -1415,15 +1414,9 @@ function bindSheetClose(){
   $("sheetClose").onclick = closeSheet;
 }
 function closeSheet(){ editingId = null; $("overlay").style.display = "none"; }
-function fiscalMonthOf(dateStr){
-  const [y,m,d] = dateStr.slice(0,10).split("-").map(Number);
-  let fy=y, fm=m;
-  if(d>=26){ fm+=1; if(fm>12){ fm=1; fy+=1; } }
-  return fy + "-" + String(fm).padStart(2,"0");
-}
 function updateMonthHint(){
   const d = $("f-date").value;
-  $("monthHint").textContent = d ? "※ この取引は会計月「"+fiscalMonthOf(d)+"」に入ります（26日締め）" : "";
+  $("monthHint").textContent = d ? "※ この取引は会計月「"+fiscalMonthOf(d)+"」に入ります（切り替え日は26日。土日祝なら直前の平日）" : "";
 }
 
 // ---- イベント ----
@@ -1482,9 +1475,10 @@ async function deleteTx(id, label){
   }
 }
 
-// ---- 給料日バナー（26日に表示）----
+// ---- 給料日バナー（切り替え日に表示）----
 function checkPayday(){
-  if(new Date().getDate() === 26){
+  const n = new Date();
+  if(n.getDate() === kjSwitchDay(n.getFullYear(), n.getMonth()+1)){
     $("payday").style.display = "flex";
   }
 }
@@ -2563,7 +2557,7 @@ function saleKey(y,m,d){ return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).
 function saleRecur(key){ // 毎月の固定日
   const d = Number(key.slice(8,10)), r = [];
   if(d%5===0) r.push({shop:"rakuten", name:"5と0のつく日", m:"楽天カード払い＋エントリーでポイント4倍"});
-  if(d===26){ const nm = (Number(key.slice(5,7))%12)+1; r.push({shop:"sw", name:"家計簿の切り替え日", m:"この日から"+nm+"月分が始まり、支出が¥0に戻ります（前の月は25日で締め）"}); }
+  if(d===kjSwitchDay(Number(key.slice(0,4)), Number(key.slice(5,7)))){ const nm = (Number(key.slice(5,7))%12)+1; r.push({shop:"sw", name:"家計簿の切り替え日", m:"この日から"+nm+"月分が始まり、支出が¥0に戻ります（26日。土日祝なら直前の平日。給料日に合わせています）"}); }
   if(d===1) r.push({shop:"yahoo", name:"ファーストデイ", m:"毎月1日。条件を満たすとPayPayポイント上乗せ（内容は月ごとに確認）"});
   return r;
 }
@@ -2603,7 +2597,7 @@ function renderSale(c){
     h += '<div style="font-size:12px;font-weight:700;margin:4px 4px 0">'+(saleMonth+1)+'月のセール一覧</div>';
   }
   h += inMonth.length ? inMonth.map(x=>card(x)).join("") : '<div class="empty" style="padding:14px 0">この月に載せている予定はありません</div>';
-  h += '<div class="sl-note">・「発表済み」は公式に日程が出ているもの。「例年この時期」は毎年ほぼ同じ時期のもの。「予想」は昨年の同じ曜日からの見込みで、発表されたら直します。<br>・5と0のつく日（5・10・15・20・25・30日）、毎月1日のファーストデイ、毎月26日の切り替え日（支出が¥0に戻る日）は、カレンダーの点だけで示しています。<br>・最終更新 2026年12月26日</div>';
+  h += '<div class="sl-note">・「発表済み」は公式に日程が出ているもの。「例年この時期」は毎年ほぼ同じ時期のもの。「予想」は昨年の同じ曜日からの見込みで、発表されたら直します。<br>・5と0のつく日（5・10・15・20・25・30日）、毎月1日のファーストデイ、毎月の切り替え日（26日、土日祝なら直前の平日。支出が¥0に戻る日）は、カレンダーの点だけで示しています。<br>・最終更新 2026年12月26日</div>';
   c.innerHTML = h;
   c.querySelector("#slPrev").onclick = ()=>{ saleMonth--; if(saleMonth<0){saleMonth=11;saleYear--;} saleSel=null; renderSale(c); };
   c.querySelector("#slNext").onclick = ()=>{ saleMonth++; if(saleMonth>11){saleMonth=0;saleYear++;} saleSel=null; renderSale(c); };
@@ -2670,7 +2664,7 @@ function renderCalendar(c){
                         .reduce((s,t)=>s+t.amount,0);
     const hasNMD = txs.some(t=> isNMDCategory(t.category, t.kind));
     html += '<div class="cal-cell'+(isToday?" today":"")+(isSelected?" selected":"")+'" data-key="'+key+'">';
-    html += '<div class="cday">'+d+(d===26?' <span class="sw-tag">切替</span>':'')+'</div>';
+    html += '<div class="cday">'+d+(d===kjSwitchDay(calYear,calMonth+1)?' <span class="sw-tag">切替</span>':'')+'</div>';
     if(txs.length||bls.length){
       html += '<div class="cdots">';
       txs.slice(0,3).forEach(()=>{ html+='<span class="cdot-tx"></span>'; });
