@@ -992,7 +992,7 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
 const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/[a-f0-9\-]+)?)$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|[a-f0-9\-]+))?)$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -1251,6 +1251,61 @@ async function diaryFetch(request, env, url) {
           pageBody
         );
         return cors(JSON.stringify(res));
+      }
+
+      // ── 5b. 日記の編集 POST /diary/update ─────────────────────────────────
+      // 送られた項目だけを書き換える（送らなかった項目は触らない）。写真は fileId で差し替え、clearPhoto で外す。
+      // body（本文）を送ると、ページ本文の段落を入れ替える。人が保存した日記は AI下書き を外す。
+      if (path === "/diary/update" && request.method === "POST") {
+        const p = await request.json();
+        const id = String(p.id || "");
+        if (!/^[a-f0-9\-]{32,36}$/.test(id)) return cors(JSON.stringify({ error: "id が不正です" }), 400);
+        const props = {};
+        const rt = (s) => ({ rich_text: s ? [{ text: { content: String(s).slice(0, 1900) } }] : [] });
+        if (p.title !== undefined)    props["Name"] = { title: [{ text: { content: String(p.title || "").slice(0, 200) } }] };
+        if (p.good1 !== undefined)    props["(B) 1グット"] = rt(p.good1);
+        if (p.good2 !== undefined)    props["(B) 2グット"] = rt(p.good2);
+        if (p.good3 !== undefined)    props["(B) 3グット"] = rt(p.good3);
+        if (p.learning !== undefined) props["（B）学び"] = rt(p.learning);
+        if (p.comfort !== undefined)  props["快適度"] = { number: p.comfort === null || p.comfort === "" ? null : Number(p.comfort) };
+        if (p.energy !== undefined)   props["エネルギー度"] = { number: p.energy === null || p.energy === "" ? null : Number(p.energy) };
+        if (p.mood !== undefined)     props["(A)気分"] = { number: p.mood === null || p.mood === "" ? null : Number(p.mood) };
+        if (p.nextAction !== undefined) props["Next Action"] = p.nextAction ? { select: { name: String(p.nextAction).slice(0, 90) } } : { select: null };
+        if (Array.isArray(p.genre))   props["(A)ジャンル"] = { multi_select: p.genre.map(g => ({ name: String(g) })) };
+        if (Array.isArray(p.tags))    props["感情タグ"] = { multi_select: p.tags.map(g => ({ name: String(g) })) };
+        if (p.date)                   props["(A) Date"] = { date: { start: String(p.date).slice(0, 10) } };
+        if (p.fileId) props["Bestphoto"] = { files: [{ type: "file", name: "photo.jpg", file: { url: `https://file.notion.so/f/${p.fileId}` } }] };
+        else if (p.clearPhoto) props["Bestphoto"] = { files: [] };
+        props["AI下書き"] = { checkbox: p.aiDraft === true };
+        const hdr = { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+        const r1 = await fetch(`https://api.notion.com/v1/pages/${id}`, { method: "PATCH", headers: hdr, body: JSON.stringify({ properties: props }) });
+        const d1 = await r1.json();
+        if (!r1.ok) return cors(JSON.stringify({ error: d1.message || "更新に失敗しました", detail: d1 }), r1.status);
+        if (p.body !== undefined) {
+          // 本文：いまある段落を消して（ごみ箱へ）、新しい段落を入れ直す
+          const lr = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100`, { headers: hdr });
+          const ld = await lr.json();
+          if (lr.ok) for (const b of (ld.results || [])) {
+            if (b.type === "paragraph") await fetch(`https://api.notion.com/v1/blocks/${b.id}`, { method: "DELETE", headers: hdr });
+          }
+          const text = String(p.body || "").trim();
+          if (text) {
+            const chunks = text.split(/\n{2,}|\n/).filter(Boolean).slice(0, 90).map(t => ({ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: t.slice(0, 1900) } }] } }));
+            await fetch(`https://api.notion.com/v1/blocks/${id}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: chunks }) });
+          }
+        }
+        return cors(JSON.stringify(d1));
+      }
+
+      // ── 5c. 日記の本文 GET /diary/:id（編集画面で読む） ───────────────────
+      const bodyMatch = path.match(/^\/diary\/([a-f0-9\-]{32,36})$/);
+      if (bodyMatch && request.method === "GET") {
+        const hdr = { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28" };
+        const lr = await fetch(`https://api.notion.com/v1/blocks/${bodyMatch[1]}/children?page_size=100`, { headers: hdr });
+        const ld = await lr.json();
+        if (!lr.ok) return cors(JSON.stringify({ error: ld.message || "読み込めません" }), lr.status);
+        const text = (ld.results || []).filter(b => b.type === "paragraph").map(b => (b.paragraph.rich_text || []).map(t => t.plain_text).join("")).join("\n");
+        return cors(JSON.stringify({ id: bodyMatch[1], body: text }));
       }
 
       // ── 6. 日記削除 DELETE /diary/:id ─────────────────────────────────────
