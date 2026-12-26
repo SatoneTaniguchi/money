@@ -124,6 +124,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 
     <div class="card" id="cPayslip" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
 
+    <div class="card" id="cOutlook" style="display:none"></div>
+
     <div class="card" id="cMoney">
       <h2>💰 この日のお金<span class="r" id="mMonth"></span></h2>
       <div id="mBody" class="loading">読み込み中…</div>
@@ -446,6 +448,85 @@ async function checkPayslip(){
   } catch (e) {}
 }
 window.addEventListener('load', () => setTimeout(checkPayslip, 2500));
+
+/* ===== 家計の見通し：着地予想・カテゴリ予算・固定費/サブスク自動検出（毎回Workerから計算。端末には保存しない） ===== */
+function ymdOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function dayDiff(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
+function yenF(n){return '¥'+Math.round(n).toLocaleString();}
+function escO(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function prevFiscal(k,n){let [y,m]=k.split('-').map(Number);m-=n;while(m<1){m+=12;y--;}return y+'-'+pad(m);}
+function normMemo(s){return String(s||'').toLowerCase().replace(/[0-9０-９\/\-\.:：年月日\s　()（）【】\[\]]+/g,'').slice(0,24);}
+function detectSubs(sums){
+  // sums: 直近の会計月ごとの summary（古い順）。3か月以上、ほぼ同額で続いている支払いを拾う
+  const g={};
+  sums.forEach((s,mi)=>{
+    const ok=new Set(Object.keys(s.byCategory||{}));
+    (s.transactions||[]).forEach(t=>{
+      if(!ok.has(t.category)||!(t.amount>0)||/給与明細/.test(t.memo||''))return;
+      const key=normMemo(t.memo);if(key.length<2)return;
+      const o=g[key]||(g[key]={name:t.memo,cat:t.category,m:{}});
+      (o.m[mi]=o.m[mi]||[]).push(t);
+    });
+  });
+  const out=[];
+  Object.values(g).forEach(o=>{
+    const months=Object.keys(o.m);if(months.length<3)return;
+    const amts=months.map(k=>o.m[k][0].amount).sort((x,y)=>x-y),med=amts[Math.floor(amts.length/2)];
+    if(!months.every(k=>o.m[k].length<=2))return;
+    if(amts.filter(x=>Math.abs(x-med)/med<=0.15).length<3)return;
+    const last=o.m[months[months.length-1]][0];
+    out.push({name:o.name,cat:o.cat,amount:med,day:+last.date.slice(8,10),n:months.length,lastMi:+months[months.length-1]});
+  });
+  return out.sort((a,b)=>b.amount-a.amount);
+}
+async function renderOutlook(){
+  const el=document.getElementById('cOutlook');if(!el)return;
+  try{
+    const now=new Date(),today=ymdOf(now),fm=fiscalMonthOf(today);
+    const start=fiscalStartDate(fm),end=fiscalEndDate(fm);
+    const total=dayDiff(start,end),elapsed=Math.min(total,dayDiff(start,today)+1),left=Math.max(0,total-elapsed);
+    const months=[prevFiscal(fm,4),prevFiscal(fm,3),prevFiscal(fm,2),prevFiscal(fm,1),fm];
+    const [opt,...sums]=await Promise.all([getJSON(MONEY_API+'/options')].concat(months.map(m=>getJSON(MONEY_API+'/summary?month='+m).catch(()=>null))));
+    const s=sums[4];if(!s||!s.ok)return;
+    const cats=((opt&&opt.categories)||[]);
+    let h='<h2>📈 今月の見通し<span class="r">'+Number(fm.slice(5))+'月分（'+Number(start.slice(5,7))+'/'+Number(start.slice(8))+'〜'+Number(end.slice(5,7))+'/'+Number(end.slice(8))+'）</span></h2>';
+    // ① 着地予想
+    const v=s.variableExpense||0,fx=s.fixedExpense||0,bud=s.budget||0;
+    const fc=elapsed>=3?v/elapsed*total:null;
+    h+='<div style="display:flex;gap:8px;margin:6px 0 4px">'
+      +'<div style="flex:1"><div class="lsub">ここまでの変動費</div><div style="font-size:19px;font-weight:700">'+yenF(v)+'</div></div>'
+      +'<div style="flex:1"><div class="lsub">月末の着地予想</div><div style="font-size:19px;font-weight:700;color:'+(fc!=null&&bud>0&&fc>bud?'#e5484d':'inherit')+'">'+(fc==null?'—':yenF(fc))+'</div></div></div>';
+    if(bud>0){
+      const rest=bud-v,per=left>0?rest/left:0;
+      h+='<div class="lsub" style="margin-bottom:6px">'+(rest>=0?'予算 '+yenF(bud)+' まで あと'+yenF(rest)+(left>0?'（1日 '+yenF(per)+'）':''):'予算 '+yenF(bud)+' を '+yenF(-rest)+' 超えています')
+        +(fc!=null&&rest>=0&&fc>bud?'　<b style="color:#e5484d">このペースだと超えそう</b>':'')+'</div>';
+    }
+    // ② カテゴリ予算
+    const by=s.byCategory||{};
+    const rows=cats.filter(c=>c.budget>0).map(c=>({n:c.name,b:c.budget,sp:(by[c.name]||{}).amount||0})).map(r=>Object.assign(r,{p:r.sp/r.b})).sort((a,b)=>b.p-a.p);
+    if(rows.length){
+      const warn=rows.filter(r=>r.p>=0.7).slice(0,4);
+      h+='<div class="label" style="margin:10px 0 4px">カテゴリ予算</div>';
+      if(!warn.length)h+='<div class="lsub">どのカテゴリも予算の7割未満です。順調です 👍</div>';
+      warn.forEach(r=>{const over=r.p>1,c=over?'#e5484d':r.p>=0.9?'#f2a541':'#5aa9d6';
+        h+='<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+escO(r.n)+'</span><span style="color:'+c+';font-weight:600">'+(over?yenF(r.sp-r.b)+' 超過':'あと'+yenF(r.b-r.sp))+'</span></div>'
+          +'<div style="height:6px;border-radius:3px;background:#e8eef2;overflow:hidden;margin-top:3px"><i style="display:block;height:100%;width:'+Math.min(100,r.p*100)+'%;background:'+c+'"></i></div></div>';});
+    }else{
+      h+='<div class="lsub" style="margin-top:8px">家計簿のカテゴリ画面で予算を設定すると、ここに「あといくら」が出ます。</div>';
+    }
+    // ③ 固定費・サブスク
+    const valid=sums.slice(0,4).concat([s]).map(x=>x&&x.ok?x:{byCategory:{},transactions:[]});
+    const subs=detectSubs(valid);
+    if(subs.length){
+      const sum=subs.reduce((a,x)=>a+x.amount,0);
+      h+='<details style="margin-top:10px"><summary style="font-size:13px;font-weight:600;cursor:pointer">🔁 毎月の固定費・サブスク（自動検出）　'+subs.length+'件・月'+yenF(sum)+'</summary>'
+        +'<div class="lsub" style="margin:6px 0">3か月以上、ほぼ同じ金額で続いている支払いです。年間では '+yenF(sum*12)+'。見直せるものがないか見てみてください。</div>'
+        +subs.slice(0,15).map(x=>'<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-top:1px solid #eef2f5"><span>'+escO(x.name)+'<span class="lsub"> ・'+escO(x.cat)+'・毎月'+x.day+'日ごろ</span></span><span style="font-weight:600">'+yenF(x.amount)+'</span></div>').join('')+'</details>';
+    }
+    el.innerHTML=h;el.style.display='';
+  }catch(e){}
+}
+window.addEventListener('load',()=>setTimeout(renderOutlook,1500));
 </script>
 </body>
 </html>
