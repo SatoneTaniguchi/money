@@ -427,13 +427,8 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
     <!-- ===== HOME ===== -->
     <section class="section active" id="sec-home">
-      <div class="label" style="margin-top:6px">すぐ記録</div>
-      <div class="opts" style="grid-template-columns:repeat(3,1fr)">
-        <div class="opt" onclick="openHealthLog('mental')"><div class="oi">🌤</div><b>メンタル</b><span>気分・ストレス</span></div>
-        <div class="opt" onclick="openHealthLog('belly')"><div class="oi">🫧</div><b>お腹</b><span>調子・お通じ</span></div>
-        <div class="opt" onclick="openHealthLog('body')"><div class="oi">🩺</div><b>体調</b><span>頭痛・だるさ等</span></div>
-      </div>
-      <div class="label">ここ7日</div>
+      <button class="btn" style="margin:6px 0 4px" onclick="openHealthLog()">＋ 今の状態を記録</button>
+      <div class="label" style="margin-top:18px">ここ7日</div>
       <div class="card" id="h-week"></div>
       <div class="label">記録</div>
       <div id="h-list"></div>
@@ -1503,26 +1498,16 @@ function openSheet(html){document.getElementById('sheet').innerHTML='<div class=
 function closeSheet(){document.getElementById('overlay').classList.remove('show');}
 
 function openRecord(){
-  const o=(f,i,t,d)=>`<div class="opt" onclick="${f}"><div class="oi">${i}</div><b>${t}</b><span>${d}</span></div>`;
-  openSheet(`<div class="stitle">記録する</div><div class="ssub">記録はすべてここから。Notionに保存されます。</div>
-  <div class="label" style="margin:0 2px 8px">メンタル・健康</div>
-  <div class="opts">
-    ${o("openHealthLog('mental')",'🌤','メンタル','気分・ストレス')}
-    ${o("openHealthLog('belly')",'🫧','お腹','調子・お通じ')}
-    ${o("openHealthLog('body')",'🩺','体調','頭痛・だるさなど')}
-  </div>
-  <div class="label" style="margin:16px 2px 8px">肌・からだ</div>
-  <div class="opts">
-    ${o('openAnalyze()','🔬','肌を解析','写真→スコア診断')}
-    ${o('openDailyLog()','📝','ケアを記録','肌の調子・サプリ・メモ')}
-    ${o("openPhotos()",'📷','経過写真','撮って比較')}
-    ${o('openDowntime()','🩹','ダウンタイム','施術ごとの経過')}
-  </div>
-  <div class="label" style="margin:16px 2px 8px">食事・運動</div>
-  <div class="opts">
-    ${o('openLogMeal()','🍽','食事','カロリー加算')}
-    ${o('openLogWork()','🏃','運動','消費を加算')}
-  </div>`);
+  const r=(f,i,tt)=>`<button class="btn ghost" style="display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;margin-top:8px;padding:12px 14px" onclick="${f}"><span style="font-size:20px">${i}</span><b style="font-size:14px">${tt}</b></button>`;
+  openSheet(`<div class="stitle">記録する</div>
+  <button class="btn" style="margin-top:6px" onclick="openHealthLog()">🌤 今の状態（メンタル・お腹・体調）</button>
+  <div class="label" style="margin:16px 2px 0">そのほか</div>
+  ${r('openDowntime()','🩹','ダウンタイム')}
+  ${r('openPhotos()','📷','経過写真')}
+  ${r('openAnalyze()','🔬','肌を解析')}
+  ${r('openDailyLog()','📝','ケアを記録')}
+  ${r('openLogMeal()','🍽','食事')}
+  ${r('openLogWork()','🏃','運動')}`);
 }
 
 /* ---- analyze (multi-stage) ---- */
