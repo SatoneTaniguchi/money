@@ -884,7 +884,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     </span>
     <div class="header-right">
       <span class="date-badge" id="headerDate"></span>
-      <button class="settings-btn" onclick="openSettings()">⚙</button>
     </div>
   </div>
   <div class="tabs">
@@ -1196,23 +1195,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 
 </div><!-- /main -->
 
-<!-- ── SETTINGS MODAL ─────────────────────────────────────────────────────── -->
-<div class="modal-overlay" id="settingsModal" onclick="closeSettingsOutside(event)">
-  <div class="modal">
-    <div class="modal-handle"></div>
-    <div class="modal-title">⚙️ 設定</div>
-    <div class="setting-row">
-      <label class="setting-label">CLOUDFLARE WORKER URL</label>
-      <input type="url" class="setting-input" id="workerUrlInput"
-        placeholder="https://your-worker.your-subdomain.workers.dev">
-      <p class="setting-note">
-        Cloudflare DashboardでデプロイしたWorkerのURLを入力してください。<br>
-        末尾のスラッシュは不要です。
-      </p>
-    </div>
-    <button class="save-setting-btn" onclick="saveSettings()">保存してテスト接続</button>
-  </div>
-</div>
 
 <!-- ── TOAST ──────────────────────────────────────────────────────────────── -->
 <div class="toast" id="toast"></div>
@@ -1226,7 +1208,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 // 2026-12-10 Worker の URL はアプリに書いておく（端末ごとに入れなくてよい・端末間でずれない）。設定画面で別の URL を入れたときだけそちらを使う
 const DEFAULT_WORKER_URL = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';   // 家計簿と同じ Worker（日記・つぶやきも受ける）
 // 以前の日記用 Worker（divine-voice-245a）を保存している端末は、新しい Worker に切り替える
-let WORKER_URL    = (function () { const u = localStorage.getItem('ll_worker_url'); return (u && u.indexOf('divine-voice-245a') < 0) ? u : DEFAULT_WORKER_URL; })();
+const WORKER_URL  = DEFAULT_WORKER_URL;
+try { localStorage.removeItem('ll_worker_url'); } catch (e) {}   // 古い設定（端末に残っていたWorker URL）は消す
 let todayTweetsCache = [];   // { id, ts, date, text, imageUrl, notionId, status }
 let diariesCache     = [];
 let weeklyReviews    = JSON.parse(localStorage.getItem('ll_weekly') || '[]');
@@ -1245,28 +1228,7 @@ function init() {
   document.getElementById('headerDate').textContent   = now.toLocaleDateString('ja-JP', opts);
   document.getElementById('timelineDate').textContent = now.toLocaleDateString('ja-JP', { month:'long', day:'numeric' });
 
-  document.getElementById('workerUrlInput').value = WORKER_URL;
-
-  if (WORKER_URL) {
-    loadTodayTweets();
-  } else {
-    setBanner('err', '⚠️ 設定からWorker URLを入力してください');
-  }
-}
-
-// ─── Settings ─────────────────────────────────────────────────────────────────
-function openSettings()  { document.getElementById('settingsModal').classList.add('open'); }
-function closeSettings() { document.getElementById('settingsModal').classList.remove('open'); }
-function closeSettingsOutside(e) { if (e.target === e.currentTarget) closeSettings(); }
-
-async function saveSettings() {
-  const url = document.getElementById('workerUrlInput').value.trim().replace(/\/$/, '');
-  if (!url) { showToast('URLを入力してください', 'err'); return; }
-  WORKER_URL = url;
-  localStorage.setItem('ll_worker_url', WORKER_URL);
-  closeSettings();
-  showToast('設定を保存しました', 'ok');
-  await loadTodayTweets();
+  loadTodayTweets();
 }
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
@@ -1438,7 +1400,7 @@ async function submitTweet() {
   const text   = input.value.trim();
   const btn    = document.getElementById('sendBtn');
   if (!text && !pendingImage) return;
-  if (!WORKER_URL) { openSettings(); return; }
+  
 
   btn.disabled = true;
 
@@ -1965,7 +1927,7 @@ function removeLogPhoto() {
 }
 
 async function saveLogEntry() {
-  if (!WORKER_URL) { openSettings(); return false; }
+  
 
   const date       = document.getElementById('logDate').value;
   const title      = document.getElementById('logTitle').value.trim();
