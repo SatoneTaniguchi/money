@@ -398,6 +398,12 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 
 /* 成分まわりは非表示 */
 .card[onclick="openInteractions()"]{display:none !important;}
+
+#fab-add{position:fixed !important;right:18px !important;bottom:calc(18px + env(safe-area-inset-bottom)) !important;top:auto !important;left:auto !important;
+  margin:0 !important;transform:none !important;width:58px;height:58px;z-index:60;display:flex;align-items:center;justify-content:center;
+  border-radius:50%;border:none;color:#fff;font-size:30px;font-weight:300;background:linear-gradient(135deg,#3fa9dc,#8fd3f0);
+  box-shadow:0 6px 18px rgba(63,169,220,.45);}
+#fab-add:active{transform:scale(.92) !important;}
 </style>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embedded');</script>
 </head>
@@ -629,12 +635,12 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
   <nav class="nav">
     <button class="nav-item active" data-tab="home" onclick="go('home',this)"><div class="nav-ico">🏠</div><div class="nav-lab">ホーム</div></button>
     <button class="nav-item" data-tab="skin" onclick="go('skin',this)"><div class="nav-ico">🪞</div><div class="nav-lab">スキン</div></button>
-    <div class="fab-wrap"><button class="fab" onclick="openRecord()">＋</button></div>
     <button class="nav-item" data-tab="inv" onclick="go('inv',this)"><div class="nav-ico">🧴</div><div class="nav-lab">コスメ</div></button>
     <button class="nav-item" data-tab="diet" onclick="go('diet',this)"><div class="nav-ico">🥗</div><div class="nav-lab">ダイエット</div></button>
   </nav>
 </div>
 
+<button class="fab" id="fab-add" aria-label="記録する" onclick="openRecord()">＋</button>
 <div class="overlay" id="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
 
 <script>
