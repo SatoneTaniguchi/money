@@ -993,7 +993,7 @@ const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
 const VITA_DB = "44261552809a814586b0deb9c102ff13";   // 美容ログ
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?|vita\/(state|photos|photo|photo\/delete))$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?|vita\/(state|photos|photo|photo\/delete|health))$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -1411,6 +1411,39 @@ async function diaryFetch(request, env, url) {
             cur = q.has_more ? q.next_cursor : null;
           } while (cur && out.length < 600);
           return cors(JSON.stringify({ results: out }));
+        }
+        // ── ヘルスケア（iPhoneのショートカットから、歩数・睡眠・体重・消費エネルギーを1日1行で受け取る）──
+        if (path === "/vita/health" && request.method === "GET") {
+          const q = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
+            filter: { property: "種類", select: { equals: "ヘルスケア" } },
+            sorts: [{ property: "日付", direction: "descending" }], page_size: 60 });
+          const out = q.results.map(p => {
+            let j = {}; try { j = JSON.parse((p.properties["メモ"]?.rich_text || []).map(t => t.plain_text).join("") || "{}"); } catch (e) {}
+            return { id: p.id, date: p.properties["日付"]?.date?.start || "", steps: j.steps ?? null, sleep: j.sleep ?? null, weight: j.weight ?? null, energy: j.energy ?? null };
+          });
+          return cors(JSON.stringify({ results: out }));
+        }
+        if (path === "/vita/health" && request.method === "POST") {
+          const p = await request.json().catch(() => ({}));
+          const num = v => { const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, "")); return String(v ?? "").trim() !== "" && isFinite(n) ? n : null; };
+          const jst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+          const date = /^\d{4}-\d\d-\d\d/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : jst;
+          const vals = { steps: num(p.steps), sleep: num(p.sleep), weight: num(p.weight), energy: num(p.energy) };
+          if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・消費エネルギーのどれかを入れてください" }), 400);
+          const ex = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
+            filter: { and: [{ property: "種類", select: { equals: "ヘルスケア" } }, { property: "日付", date: { equals: date } }] }, page_size: 1 });
+          let cur = {}; const old = ex.results[0];
+          if (old) { try { cur = JSON.parse((old.properties["メモ"]?.rich_text || []).map(t => t.plain_text).join("") || "{}"); } catch (e) {} }
+          for (const k of Object.keys(vals)) if (vals[k] !== null) cur[k] = vals[k];
+          const memo = JSON.stringify(cur);
+          if (old) {
+            await fetch(`https://api.notion.com/v1/pages/${old.id}`, { method: "PATCH", headers: hdr, body: JSON.stringify({ properties: { "メモ": rtext(memo) } }) });
+            return cors(JSON.stringify({ ok: true, updated: true, date, ...cur }));
+          }
+          await notionPost("https://api.notion.com/v1/pages", KEY, { parent: { database_id: DB }, properties: {
+            "名前": { title: [{ text: { content: "ヘルスケア " + date } }] }, "種類": { select: { name: "ヘルスケア" } },
+            "日付": { date: { start: date } }, "メモ": rtext(memo) } });
+          return cors(JSON.stringify({ ok: true, created: true, date, ...cur }));
         }
         if (path === "/vita/photo" && request.method === "POST") {
           const p = await request.json();

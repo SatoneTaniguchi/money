@@ -796,7 +796,7 @@ function renderHome(){
   const wk=document.getElementById('h-week');
   if(wk)wk.innerHTML=`<div style="display:flex;gap:6px;margin-left:52px;font-size:10px;color:var(--faint)">${days.map(dy=>`<div style="flex:1;text-align:center">${+dy.slice(8)}</div>`).join('')}</div>`+rowH('お腹','belly')+hReviewHTML()+`<div class="lsub" style="margin-top:8px">お腹の調子の5段階（5がいちばん良い）。赤いほど不調です。メンタルは日記に記録します。</div>`;
   const dtEl=document.getElementById('h-dt');
-  if(dtEl)dtEl.innerHTML=hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('')+hCompareCards();
+  if(dtEl)dtEl.innerHTML=hHealthCard()+hAct().map(n=>`<div class="card" style="margin-top:10px;padding:12px 14px;border:1px solid var(--accent)" onclick="openDowntime('${escH(n).replace(/'/g,'')}')"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11px;color:var(--accent-d);font-weight:700">ダウンタイム中</div><div style="font-size:15px;font-weight:700">${escH(n)}　Day ${hDayOfName(n)}</div></div><span class="link">経過を見る →</span></div></div>`).join('')+hCompareCards();
   const ls=document.getElementById('h-list');
   if(ls){
     if(!L.length){ls.innerHTML='<div class="card"><div class="lsub">まだ記録がありません。右下の＋から記録しましょう。</div></div>';return;}
@@ -1632,21 +1632,22 @@ function ingestHealthFromURL(){
   }catch(e){return false;}
 }
 function openHealthSync(){
-  const h=state.health,w=state.diet.wNow;
+  const h=state.health,w=state.diet.wNow,URL=VITA_API+'/vita/health';
   openSheet(`<div class="stitle">ヘルスケア連携</div>
-    <div class="ssub">iOSの「ショートカット」で毎朝<b>自動</b>取り込みできます（手入力は保険）。</div>
+    <div class="ssub">iPhoneの「ショートカット」が、毎晩、歩数・睡眠・体重を自動で送ります。アプリを開く必要はなく、無料です。保存先はNotionです。</div>
     <div class="card flat" style="padding:14px">
-      <div class="label" style="margin:0 0 8px">自動連携（推奨・完全無料）</div>
-      <div class="lsub" style="line-height:1.8">① ショートカットApp →「オートメーション」→ 毎朝の自動化を作成<br>
-        ② アクション「ヘルスケアのサンプルを取得」で体重・歩数・睡眠を取得<br>
-        ③「URLを開く」で <code>このアプリのURL?w=体重&steps=歩数&sleep=睡眠</code> を開く<br>
-        → アプリ起動時に自動で記録されます（手入力ゼロ）</div>
+      <div class="label" style="margin:0 0 8px">設定（最初の1回・5分）</div>
+      <div class="lsub" style="line-height:1.9">① ショートカットApp →「オートメーション」→「時刻」→ 毎日 23:00 →「すぐに実行」<br>
+        ② アクション「ヘルスケアサンプルを検出」：<b>歩数</b>（今日・合計）、<b>睡眠</b>（今日・合計時間）、<b>体重</b>（最新）を順に追加<br>
+        ③「URLの内容を取得」を追加 → URL は下の文字列、方法は <b>POST</b>、本文は <b>JSON</b><br>
+        ④ JSONに <code>steps</code>（歩数）、<code>sleep</code>（睡眠の時間）、<code>weight</code>（体重）を、②の結果で入れる</div>
+      <div style="margin-top:10px;padding:10px;background:#f3f7fa;border-radius:10px;font-size:12px;word-break:break-all;user-select:all">${URL}</div>
     </div>
-    <div class="label" style="margin:16px 2px 8px">いま手で取り込む（保険）</div>
+    <div class="label" style="margin:16px 2px 8px">いま手で入れる（保険）</div>
     <div class="field"><label>体重 (kg)</label><input id="hk-w" inputmode="decimal" value="${w}"></div>
     <div class="field"><label>歩数</label><input id="hk-steps" inputmode="numeric" value="${h.steps}"></div>
     <div class="field"><label>睡眠 (時間)</label><input id="hk-sleep" inputmode="decimal" value="${h.sleep}"></div>
-    <button class="btn" onclick="applyHealthManual()">✓ 取り込む</button>
+    <button class="btn" onclick="applyHealthManual()">✓ 保存</button>
     <button class="btn ghost sm" style="margin-top:8px" onclick="closeSheet()">閉じる</button>`);
 }
 function applyHealthManual(){
@@ -1656,7 +1657,8 @@ function applyHealthManual(){
   if(w>0){state.diet.wNow=Math.round(w*10)/10;const md=fmtMD(today);const ex=state.weightHistory.find(p=>fmtMD(p.date)===md);if(ex)ex.kg=state.diet.wNow;else state.weightHistory.push({date:new Date(today),kg:state.diet.wNow});}
   if(!isNaN(st)&&st>=0)state.health.steps=st;
   if(!isNaN(sl)&&sl>=0)state.health.sleep=sl;
-  persist();closeSheet();renderDiet();renderHome();toast('✓ ヘルスケアを取り込みました');
+  vpost('/vita/health',{date:ymd(today),steps:isNaN(st)?null:st,sleep:isNaN(sl)?null:sl,weight:w>0?w:null}).then(()=>vapi('/vita/health')).then(r=>{applyHealthRows(r.results||[]);renderHome();renderDiet();}).catch(()=>{});
+  persist();closeSheet();renderDiet();renderHome();toast('✓ 保存しました');
 }
 
 /* ===== 記録カレンダー＋連続日数 ===== */
@@ -2278,6 +2280,7 @@ async function loadRemote(){
     const [st,ph]=await Promise.all([vapi('/vita/state'),vapi('/vita/photos')]);
     if(st.state){applySnap(st.state);lastSaved=snapJSON();} else lastSaved='';
     applyPhotoRows(ph.results||[]);
+    try{const hh=await vapi('/vita/health');applyHealthRows(hh.results||[]);}catch(e){}
     state.products=[];   // コスメは持ち物アプリで管理するため、この中のデータは消す（次の保存で空になる）
     remoteOk=true; setSync(true);
     await migrateLocal();
@@ -2463,9 +2466,34 @@ function hReviewHTML(){
   if(avg)lines.push(`お腹の平均：${avg}（5が良い）`);
   if(badDays.length)lines.push(`お腹が不調だった日：${badDays.map(d=>d+'日').join('・')}${top.length?`　→ その日に多かった症状：${top.join('・')}`:''}`);
   else if(bel.length)lines.push('お腹が不調だった日はありません 🎉');
+  const hd=state.hday||{};const sl=d=>hd[d]&&hd[d].sleep!=null?hd[d].sleep:null;
+  const badSet=new Set(bad.map(x=>x.date));const sBad=[...badSet].map(sl).filter(v=>v!=null),sOk=[...new Set(bel.filter(x=>x.belly>=3).map(x=>x.date))].filter(d=>!badSet.has(d)).map(sl).filter(v=>v!=null);
+  const av=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  if(sBad.length&&sOk.length)lines.push(`睡眠：不調だった日は平均${av(sBad).toFixed(1)}時間、それ以外の日は${av(sOk).toFixed(1)}時間`);
+  const sw=Object.keys(hd).filter(d=>d>=f&&hd[d].sleep!=null);if(sw.length)lines.push(`睡眠の平均：${av(sw.map(d=>hd[d].sleep)).toFixed(1)}時間／歩数の平均：${Math.round(av(Object.keys(hd).filter(d=>d>=f&&hd[d].steps!=null).map(d=>hd[d].steps)||[0])||0).toLocaleString()}歩`);
   const procs=[...new Set(W.map(x=>x.procedure).filter(Boolean))];
   procs.forEach(n=>lines.push(`🩹 ${n}：Day ${hDayOfName(n)}`));
   return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><div style="font-size:12px;font-weight:700;margin-bottom:4px">今週のふりかえり（直近7日）</div>${lines.map(l=>`<div style="font-size:13px;line-height:1.7">${escH(l)}</div>`).join('')}</div>`;
+}
+
+/* ===== ヘルスケア連携：iPhoneのショートカットが毎日Workerへ送る（歩数・睡眠・体重・消費エネルギー） ===== */
+state.hday={};
+function applyHealthRows(rows){
+  state.hday={}; rows.forEach(r=>{if(r.date)state.hday[r.date.slice(0,10)]={steps:r.steps,sleep:r.sleep,weight:r.weight,energy:r.energy};});
+  const ds=Object.keys(state.hday).sort(); if(!ds.length)return;
+  const lastD=ds[ds.length-1], v=state.hday[lastD];
+  if(v.steps!=null)state.health.steps=v.steps;
+  if(v.sleep!=null)state.health.sleep=v.sleep;
+  const wd=ds.filter(d=>state.hday[d].weight>0);
+  if(wd.length){const w=state.hday[wd[wd.length-1]].weight;state.diet.wNow=Math.round(w*10)/10;}
+}
+function hHealthCard(){
+  const ds=Object.keys(state.hday||{}).sort();
+  if(!ds.length)return `<div class="card" style="margin-top:10px;padding:12px 14px" onclick="openHealthSync()"><div style="font-size:13px;font-weight:700">⌚ ヘルスケアとつなぐ</div><div class="lsub" style="margin-top:3px">歩数・睡眠・体重が毎日自動で入ります（無料）。タップして設定 →</div></div>`;
+  const d=ds[ds.length-1],v=state.hday[d],isT=d===ymd(today);
+  const cell=(lab,val,unit)=>`<div style="flex:1;text-align:center"><div style="font-size:18px;font-weight:700">${val==null?'—':val}<span style="font-size:11px;font-weight:500;color:var(--faint)">${val==null?'':unit}</span></div><div class="lsub">${lab}</div></div>`;
+  return `<div class="card" style="margin-top:10px;padding:12px 14px" onclick="openHealthSync()"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--faint);margin-bottom:6px"><span>⌚ ヘルスケア ${isT?'（今日）':'（'+(+d.slice(5,7))+'/'+(+d.slice(8))+'）'}</span><span>設定 →</span></div>
+    <div style="display:flex">${cell('睡眠',v.sleep,'時間')}${cell('歩数',v.steps!=null?Number(v.steps).toLocaleString():null,'歩')}${cell('体重',v.weight,'kg')}</div></div>`;
 }
 </script>
 </body>
