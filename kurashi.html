@@ -171,7 +171,22 @@ function kindOf(k){ k = String(k || '').replace(/\s/g,''); return k.includes('�
 
 // 確認待ちの件数をタブに表示（確認画面が postMessage で知らせる／起動時に一度だけ取得）
 function setInboxCount(n){ const el = document.getElementById('nInboxN'); el.textContent = n > 99 ? '99+' : n; el.style.display = n > 0 ? '' : 'none'; }
-window.addEventListener('message', e => { if (e.data && e.data.type === 'inbox-count') setInboxCount(e.data.n); });
+window.addEventListener('message', e => {
+  const d = e.data; if (!d) return;
+  if (d.type === 'inbox-count') setInboxCount(d.n);
+  // 確認画面で確定した取引は、Notionの読み込みを待たずに家計簿へすぐ出す（あとでNotionの値に入れ替わる）
+  if (d.type === 'tx-added' || d.type === 'money-changed') {
+    if (d.type === 'tx-added' && d.tx) {
+      try {
+        const list = JSON.parse(localStorage.getItem('kk2:pendTx') || '[]');
+        list.push(Object.assign({ at: Date.now() }, d.tx));
+        localStorage.setItem('kk2:pendTx', JSON.stringify(list.slice(-50)));
+      } catch (err) {}
+    }
+    const f = document.querySelector('#pMoney iframe');
+    if (f && f.contentWindow && f.src) { try { f.contentWindow.postMessage({ type: d.type }, '*'); } catch (err) {} }
+  }
+});
 fetch(MONEY_API + '/inbox/pending').then(r => r.json()).then(j => { if (j && j.items) setInboxCount(j.items.length); }).catch(() => {});
 
 // ---------- 先読み：1日の画面が出たら、家計簿・確認・日記を裏で読み込んでおく（タブを開いた瞬間に出る） ----------

@@ -594,6 +594,29 @@ function classifyLocal(kind, category){
   if(k.includes("支出")) return "variable";
   return "ignore";
 }
+// 確認画面で確定した直後の取引を、Notionの読み込みが終わるまで仮に出す（Notionに載ったら入れ替わる）
+function applyPending(s){
+  if(!s || !state.options) return false;
+  let list = lsGet("pendTx") || [];
+  list = list.filter(p => Date.now() - p.at < 30*60*1000);
+  const kindOf = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf[c.name] = c.kind);
+  const keep = []; let changed = false;
+  list.forEach(p=>{
+    if(!p.date || fiscalMonthOf(p.date) !== s.month){ keep.push(p); return; }
+    const found = (s.transactions||[]).some(t=> !t._pending && String(t.date).slice(0,10) === p.date && t.amount === p.amount && t.category === p.category);
+    if(found) return;   // もうNotionにある
+    keep.push(p);
+    s.transactions = (s.transactions||[]).concat([{ id:"pending-"+p.at, date:p.date, amount:p.amount, category:p.category, subcategory:p.subcategory, account:p.account, memo:p.memo, kind:kindOf[p.category]||"", _pending:true }]);
+    changed = true;
+  });
+  lsSet("pendTx", keep);
+  return changed;
+}
+window.addEventListener("message", e=>{
+  const d = e.data; if(!d || (d.type !== "tx-added" && d.type !== "money-changed")) return;
+  if(state.summary && applyPending(state.summary)) recomputeSummary();
+  loadSummary();   // 裏でNotionの最新を取って入れ替える
+});
 function recomputeSummary(){
   const s = state.summary;
   if(!s) return;
@@ -663,7 +686,7 @@ async function loadSummary(){
   if(inMemory){
     // 画面はそのまま。最新が届いたら差し替える
   }else if(cached && cached.ok){
-    state.summary = cached; renderHero(); renderTab();   // 前回の分をすぐ出す（裏で最新を取る）
+    state.summary = cached; if(applyPending(state.summary)) recomputeSummary(); else { renderHero(); renderTab(); }   // 前回の分をすぐ出す（裏で最新を取る）
   }else{
     $("content").innerHTML = '<div class="loading"><span class="spin"></span>読み込み中…</div>';
   }
@@ -674,8 +697,7 @@ async function loadSummary(){
     if(state.month !== month) return;   // 読み込み中に別の月へ移っていたら捨てる
     lsSet("summary:"+month, d);
     state.summary = d;
-    renderHero();
-    renderTab();
+    if(applyPending(state.summary)) recomputeSummary(); else { renderHero(); renderTab(); }
   }catch(e){
     if((inMemory || (cached && cached.ok)) && state.month === month) return;   // 前回の分が出ているなら、そのまま
     $("content").innerHTML = '<div class="empty">読み込みに失敗しました<br>'+e.message+'</div>';

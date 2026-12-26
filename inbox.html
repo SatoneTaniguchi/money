@@ -167,7 +167,9 @@ async function confirmOne(id){
     await api('/inbox/confirm', { id, category: v('cat'), subcategory: v('sub'), account: v('acc'), memo: v('memo') });
     const it = ITEMS.find(r => r.id === id);
     if (it && it.method && v('acc')) { try { localStorage.setItem('ibx_acc_' + it.method, v('acc')); } catch (e) {} }
-    toast('家計簿に登録しました'); removeCard(id);
+    toast('家計簿に登録しました');
+    if (it) { try { parent.postMessage({ type: 'tx-added', tx: { date: String(it.date || '').slice(0, 10), amount: it.amount, category: v('cat'), subcategory: v('sub'), account: v('acc'), memo: v('memo') } }, '*'); } catch (e) {} }
+    removeCard(id);
   } catch (e) { toast('登録できませんでした：' + e.message); }
 }
 async function reject(id){
@@ -180,7 +182,7 @@ async function resolve(id, action, target){
 }
 async function bulkConfirm(){
   const b = document.getElementById('bulk'); b.disabled = true;
-  try { const j = await api('/inbox/confirm-rules', {}); toast(j.done + '件を確定しました' + (j.failed.length ? '（' + j.failed.length + '件は失敗）' : '')); await load(); }
+  try { const j = await api('/inbox/confirm-rules', {}); toast(j.done + '件を確定しました' + (j.failed.length ? '（' + j.failed.length + '件は失敗）' : '')); try { parent.postMessage({ type: 'money-changed' }, '*'); } catch (e) {} await load(); }
   catch (e) { toast(e.message); }
   b.disabled = false;
 }
