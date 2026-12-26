@@ -122,6 +122,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       <button class="chip" onclick="loadDay(true)">↻ 読み込み直す</button>
     </div>
 
+    <div class="card" id="cPayslip" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
+
     <div class="card" id="cMoney">
       <h2>💰 この日のお金<span class="r" id="mMonth"></span></h2>
       <div id="mBody" class="loading">読み込み中…</div>
@@ -419,6 +421,31 @@ if (location.hash === '#diary') go('diary');
 if (location.hash === '#money') go('money');
 if (location.hash === '#inbox') go('inbox');
 if (location.hash === '#vita') go('vita');
+
+// ---------- 給与明細の取り込み忘れ通知（給料日の26日を過ぎても、その月の「給与明細 YYYY-MM」が家計簿に無ければ、1日画面の上に出す）----------
+async function checkPayslip(){
+  try {
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1;
+    const months = [];                                   // 確認する月（2026-12以降だけ。古い月は対象外）
+    const push = (yy, mm) => { const k = yy + '-' + pad(mm); if (k >= '2026-12') months.push(k); };
+    if (now.getDate() >= 26) push(y, m);
+    m === 1 ? push(y - 1, 12) : push(y, m - 1);          // 先月分
+    const missing = [];
+    for (const k of Array.from(new Set(months)).sort()) {
+      const fm = fiscalMonthOf(k + '-26');
+      const s = await getJSON(MONEY_API + '/summary?month=' + fm);
+      const re = new RegExp('給与明細\\s*' + k + '(?!\\d)');
+      const found = (s.transactions || []).some(t => re.test(String(t.memo || '')));
+      if (!found) missing.push(k);
+    }
+    const el = document.getElementById('cPayslip');
+    if (!missing.length) { el.style.display = 'none'; return; }
+    el.innerHTML = '<b>📄 給与明細がまだ取り込まれていません</b><div style="font-size:13px;margin-top:4px">'
+      + missing.map(k => Number(k.slice(5)) + '月分').join('・') + '　給与明細をClaudeに渡して「取り込んで」と伝えてください。</div>';
+    el.style.display = '';
+  } catch (e) {}
+}
+window.addEventListener('load', () => setTimeout(checkPayslip, 2500));
 </script>
 </body>
 </html>
