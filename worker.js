@@ -992,13 +992,63 @@ F. 駅名の表記ゆれ：通勤判定では「東急蒲田」「JR蒲田」「
 const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|[a-f0-9\-]+))?)$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?)$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
     status,
     headers: { ...CORS, "Content-Type": "application/json", ...extra },
   });
+}
+
+
+// ── LIFELOG の 週・月・年 ページを探す（なければ作る）→ 日記に紐づける ──────────
+const LL_WEEK_DB  = "15961552809a80b4b16fc332b5a09ad4";
+const LL_MONTH_DB = "15961552809a8033af17ea5de0bc0db6";
+const LL_YEAR_DB  = "2e661552809a8030a433d1019b8bed16";
+function llWeekInfo(dateStr) {
+  const d = new Date(dateStr.slice(0, 10) + "T00:00:00Z");
+  const iso = (x) => x.toISOString().slice(0, 10);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth();
+  const first = new Date(Date.UTC(y, m, 1)), last = new Date(Date.UTC(y, m + 1, 0));
+  const dow = (d.getUTCDay() + 6) % 7;                       // 月=0
+  const mon = new Date(d.getTime() - dow * 86400000), sun = new Date(mon.getTime() + 6 * 86400000);
+  const fdow = (first.getUTCDay() + 6) % 7;
+  const f1 = new Date(first.getTime() + (fdow === 0 ? 7 : 7 - fdow) * 86400000); // 1日より後の最初の月曜
+  const n = mon >= f1 ? Math.round((mon - f1) / (7 * 86400000)) + 2 : 1;
+  const ym = iso(first).slice(0, 7);
+  return {
+    year: String(y), month: "log-" + ym, monthStart: iso(first),
+    week: `log-${ym} [term${n}]`,
+    weekStart: iso(mon < first ? first : mon), weekEnd: iso(sun > last ? last : sun),
+  };
+}
+async function llFindOrCreate(key, dbId, titleProp, name, dateProp, start, end, rel) {
+  const q = await notionPost(`https://api.notion.com/v1/databases/${dbId}/query`, key,
+    { filter: { property: titleProp, title: { equals: name } }, page_size: 1 });
+  if (q.results && q.results[0]) return q.results[0].id;
+  const props = { [titleProp]: { title: [{ text: { content: name } }] },
+                  [dateProp]: { date: end && end !== start ? { start, end } : { start } } };
+  Object.assign(props, rel || {});
+  const c = await notionPost("https://api.notion.com/v1/pages", key, { parent: { database_id: dbId }, properties: props });
+  return c.id;
+}
+// 失敗しても日記の保存は止めない（空のオブジェクトを返す）
+async function lifelogRelations(key, dateStr) {
+  try {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(dateStr || "")) return {};
+    const w = llWeekInfo(dateStr);
+    const yearId = await llFindOrCreate(key, LL_YEAR_DB, "名前", w.year, "日付", w.year + "-01-01", null, null);
+    const monthId = await llFindOrCreate(key, LL_MONTH_DB, "名前", w.month, "(A)日付", w.monthStart, null,
+      { LIFELOG_Year: { relation: [{ id: yearId }] } });
+    const weekId = await llFindOrCreate(key, LL_WEEK_DB, "名前", w.week, "日付", w.weekStart, w.weekEnd,
+      { LIFELOG_Month: { relation: [{ id: monthId }] }, LIFELOG_Year: { relation: [{ id: yearId }] } });
+    return {
+      "(c) LIFELOG_Year":   { relation: [{ id: yearId }] },
+      "(c) LIFELOG_Month":  { relation: [{ id: monthId }] },
+      "(c) LIFELOG_Weekly": { relation: [{ id: weekId }] },
+    };
+  } catch (e) { return {}; }
 }
 
 async function diaryFetch(request, env, url) {
@@ -1233,6 +1283,7 @@ async function diaryFetch(request, env, url) {
           };
         }
 
+        Object.assign(properties, await lifelogRelations(NOTION_DIARY_KEY, date));
         const pageBody = { parent: { database_id: NOTION_DIARY_DB }, properties };
 
         if (body) {
@@ -1273,7 +1324,10 @@ async function diaryFetch(request, env, url) {
         if (p.nextAction !== undefined) props["Next Action"] = p.nextAction ? { select: { name: String(p.nextAction).slice(0, 90) } } : { select: null };
         if (Array.isArray(p.genre))   props["(A)ジャンル"] = { multi_select: p.genre.map(g => ({ name: String(g) })) };
         if (Array.isArray(p.tags))    props["感情タグ"] = { multi_select: p.tags.map(g => ({ name: String(g) })) };
-        if (p.date)                   props["(A) Date"] = { date: { start: String(p.date).slice(0, 10) } };
+        if (p.date) {
+          props["(A) Date"] = { date: { start: String(p.date).slice(0, 10) } };
+          Object.assign(props, await lifelogRelations(NOTION_DIARY_KEY, String(p.date)));
+        }
         if (p.fileId) props["Bestphoto"] = { files: [{ type: "file_upload", name: "photo.jpg", file_upload: { id: p.fileId } }] };
         else if (p.clearPhoto) props["Bestphoto"] = { files: [] };
         props["AI下書き"] = { checkbox: p.aiDraft === true };
@@ -1295,6 +1349,26 @@ async function diaryFetch(request, env, url) {
           }
         }
         return cors(JSON.stringify(d1));
+      }
+
+      // ── 5d. 週・月・年へ未紐づけの日記をまとめて紐づける POST /diary/relink ──────────
+      if (path === "/diary/relink" && request.method === "POST") {
+        const q = await notionPost(`https://api.notion.com/v1/databases/${NOTION_DIARY_DB}/query`, NOTION_DIARY_KEY, {
+          filter: { and: [
+            { property: "(c) LIFELOG_Weekly", relation: { is_empty: true } },
+            { property: "(A) Date", date: { on_or_after: "2025-01-01" } },
+          ] }, page_size: 50 });
+        let ok = 0, ng = 0;
+        for (const pg of (q.results || [])) {
+          const d = pg.properties?.["(A) Date"]?.date?.start;
+          const rel = await lifelogRelations(NOTION_DIARY_KEY, d);
+          if (!rel["(c) LIFELOG_Weekly"]) { ng++; continue; }
+          await fetch(`https://api.notion.com/v1/pages/${pg.id}`, { method: "PATCH",
+            headers: { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
+            body: JSON.stringify({ properties: rel }) });
+          ok++;
+        }
+        return cors(JSON.stringify({ ok, ng, more: !!q.has_more }));
       }
 
       // ── 5c. 日記の本文 GET /diary/:id（編集画面で読む） ───────────────────
