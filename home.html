@@ -220,7 +220,7 @@ function go(name){
   const navName = name === 'inbox' ? 'money' : name;   // 確認は家計簿の中のボタンから開く（下のタブは家計簿のまま）
   Object.keys(PANES).forEach(k => {
     document.getElementById(PANES[k]).classList.toggle('on', k === name);
-    document.getElementById(NAVS[k]).classList.toggle('on', k === navName);
+    if (k !== 'inbox') document.getElementById(NAVS[k]).classList.toggle('on', k === navName);
   });
   const f = document.querySelector('#' + PANES[name] + ' iframe');
   if (f && !f.src) f.src = f.dataset.src + "?v=" + Math.floor(Date.now() / 60000);   // 1分ごとに別URL＝最新版を取りにいく（GitHub Pagesは10分キャッシュのため）
