@@ -1239,6 +1239,7 @@ SOURCES.view_sokuho = { ...SOURCES.view_mail, from: "Gmail" };   // ビューカ
 SOURCES.view_kakuho = { family: "view", method: "ビューカード", stage: 1, from: "Gmail" };   // ビューカード確報メール
 SOURCES.rakutenpay_push = { family: "rakuten", method: "楽天カード", stage: 0, from: "通知", pay: "楽天ペイ" };   // 楽天ペイアプリの支払い通知（ショートカット）
 SOURCES.rakutenpay_mail = { family: "rakuten", method: "楽天カード", stage: 0, from: "Gmail", pay: "楽天ペイ" };
+SOURCES.paypay_mail = { family: null, method: "PayPay", stage: 0, from: "Gmail" };   // PayPayの送金受取りメール（Gmail取込。受け取りのみ）
 SOURCES.paypay_push = { family: null, method: "PayPay", stage: 0, from: "通知" };
 SOURCES.wallet_suica = { family: null, method: "Suica", stage: 0, from: "通知", ignore: true };   // Suicaは「チャージ」で数える方式。使った分は記録しない
 SOURCES.bank_in = { family: null, method: null, stage: 0, from: "銀行", bank: true };
@@ -1370,6 +1371,7 @@ async function getRules(env) {
 function classifyObs(src, o) {
   const text = `${o.store || ""} ${o.raw || ""}`;
   const meta = SOURCES[src];
+  if (src === "paypay_mail") return { kind: o.income ? "収入" : "要判定" };
   if (src === "paypay_push") {
     if (o.refund) return { kind: "収入" };
     if (/ポイント運用/.test(text)) return { kind: "資金移動", sure: true, why: "PayPayポイント運用（ポイントの運用でありお金の支出ではない）" };
@@ -1457,7 +1459,7 @@ async function inboxIngest(env, body) {
   const date = dateJST(body.at);
   const store = scrub(body.store, 100).trim();
   const raw = scrub(body.raw, 200);
-  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send, refund: !!body._refund };
+  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send, refund: !!body._refund, income: src === "paypay_mail" && body.dir === "in" };
 
   // ① 同じ観測を2回取り込まない
   const minute = String(body.at || date).slice(0, 16);
@@ -1507,6 +1509,11 @@ async function inboxIngest(env, body) {
   else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
     const twins = await findLedgerTwin(env, o);
     state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
+  }
+  else if (o.income) {
+    // 人からの受け取り：本人の回答「友達が払った分」＝精算で戻ってきたお金。立て替え／返してもらった分で仮登録（未確認）
+    category = "立て替え"; sub = "返してもらった分"; by = "ルール"; conf = "中"; state = "未確認";
+    basis += " / PayPayで個人から受け取り。友達が先に払った分の精算の戻りとして仮登録（違えば直す）";
   }
   else if (o.refund && refundedOriginal) {
     state = "対象外"; basis += " / 元の支払い（同じ取引番号・同額）が全額返金されたため、差し引きゼロで対象外";

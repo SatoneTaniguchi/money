@@ -26,6 +26,8 @@ var DONE_LABEL = 'くらしログ取込済み';
 // 件名で読み方を切り替える。
 var SOURCES = [
   { name: '楽天カード', query: 'from:info@mail.rakuten-card.co.jp subject:カード利用のお知らせ', parse: parseRakutenAny },
+  // PayPayの「送金受取り」（人からお金を受け取った分）。アプリの通知が来ないため、メールで拾う。送金した側のメールは、アプリの通知と二重になるので読まない。
+  { name: 'PayPay受取り', query: 'from:paypay-corp.co.jp subject:送金受取りが完了しました', parse: parsePayPayReceive },
 ];
 
 function setup() {
@@ -114,5 +116,30 @@ function parseRakutenCard(body, messageId, mailDate) {
   return out;
 }
 
+// ---------- PayPay「送金受取りが完了しました」 ----------
+// 送金者の名前・日時・金額・決済番号を読む。受け取りなので、窓口には dir:'in'（収入）として送る。
+function parsePayPayReceive(body, messageId, mailDate, subject) {
+  var text = String(body || '').replace(/\u3000/g, ' ').replace(/^[> ]+/gm, '');
+  var am = text.match(/([\d,]+)\s*円/);
+  if (!am) throw new Error('金額が見つかりません');
+  var nm = text.match(/送金者\s*[\r\n]+\s*([^\r\n]+)/) || text.match(/送金者[:：]?\s*([^\s\r\n]+)/);
+  var name = nm ? nm[1].trim() : '';
+  var dm = text.match(/(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2})時(\d{1,2})分/);
+  var at;
+  if (dm) at = dm[1] + '-' + pad2(dm[2]) + '-' + pad2(dm[3]) + 'T' + pad2(dm[4]) + ':' + pad2(dm[5]) + ':00+09:00';
+  else at = Utilities.formatDate(mailDate, 'Asia/Tokyo', "yyyy-MM-dd'T'HH:mm:ssXXX");
+  var idm = String(subject || '').match(/決済番号[:：]?\s*(\d{8,})/) || text.match(/決済番号\s*[\r\n:：]*\s*(\d{8,})/);
+  return [{
+    source: 'paypay_mail',
+    id: idm ? idm[1] : messageId,
+    at: at,
+    store: name,
+    amount: Number(am[1].replace(/,/g, '')),
+    dir: 'in',
+    raw: 'PayPay送金受取りメール' + (name ? '（送金者 ' + name + '）' : ''),
+  }];
+}
+function pad2(n) { n = String(n); return n.length < 2 ? '0' + n : n; }
+
 // node でのテスト用（Apps Script の中では無視される）
-if (typeof module !== 'undefined') module.exports = { parseRakutenCard: parseRakutenCard, parseRakutenSokuho: parseRakutenSokuho, parseRakutenAny: parseRakutenAny };
+if (typeof module !== 'undefined') module.exports = { parsePayPayReceive: parsePayPayReceive, parseRakutenCard: parseRakutenCard, parseRakutenSokuho: parseRakutenSokuho, parseRakutenAny: parseRakutenAny };
