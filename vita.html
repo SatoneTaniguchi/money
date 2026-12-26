@@ -2479,7 +2479,7 @@ function hReviewHTML(){
 /* ===== ヘルスケア連携：iPhoneのショートカットが毎日Workerへ送る（歩数・睡眠・体重・消費エネルギー） ===== */
 state.hday={};
 function applyHealthRows(rows){
-  state.hday={}; rows.forEach(r=>{if(r.date)state.hday[r.date.slice(0,10)]={steps:r.steps,sleep:r.sleep,weight:r.weight,energy:r.energy};});
+  state.hday={}; rows.forEach(r=>{if(r.date)state.hday[r.date.slice(0,10)]={steps:r.steps,sleep:r.sleep,weight:r.weight,energy:r.energy,fat:r.fat,hr:r.hr,period:r.period};});
   const ds=Object.keys(state.hday).sort(); if(!ds.length)return;
   const lastD=ds[ds.length-1], v=state.hday[lastD];
   if(v.steps!=null)state.health.steps=v.steps;
@@ -2493,7 +2493,8 @@ function hHealthCard(){
   const d=ds[ds.length-1],v=state.hday[d],isT=d===ymd(today);
   const cell=(lab,val,unit)=>`<div style="flex:1;text-align:center"><div style="font-size:18px;font-weight:700">${val==null?'—':val}<span style="font-size:11px;font-weight:500;color:var(--faint)">${val==null?'':unit}</span></div><div class="lsub">${lab}</div></div>`;
   return `<div class="card" style="margin-top:10px;padding:12px 14px" onclick="openHealthSync()"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--faint);margin-bottom:6px"><span>⌚ ヘルスケア ${isT?'（今日）':'（'+(+d.slice(5,7))+'/'+(+d.slice(8))+'）'}</span><span>設定 →</span></div>
-    <div style="display:flex">${cell('睡眠',v.sleep,'時間')}${cell('歩数',v.steps!=null?Number(v.steps).toLocaleString():null,'歩')}${cell('体重',v.weight,'kg')}</div></div>`;
+    <div style="display:flex">${cell('睡眠',v.sleep,'時間')}${cell('歩数',v.steps!=null?Number(v.steps).toLocaleString():null,'歩')}${cell('体重',v.weight,'kg')}</div>
+    ${(v.fat!=null||v.hr!=null||v.period!=null)?`<div style="display:flex;margin-top:8px">${cell('体脂肪',v.fat,'%')}${cell('心拍(平均)',v.hr!=null?Math.round(v.hr):null,'bpm')}${cell('月経',v.period==null?null:(v.period?'あり':'なし'),'')}</div>`:''}</div>`;
 }
 </script>
 </body>

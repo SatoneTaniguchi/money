@@ -1419,7 +1419,7 @@ async function diaryFetch(request, env, url) {
             sorts: [{ property: "日付", direction: "descending" }], page_size: 60 });
           const out = q.results.map(p => {
             let j = {}; try { j = JSON.parse((p.properties["メモ"]?.rich_text || []).map(t => t.plain_text).join("") || "{}"); } catch (e) {}
-            return { id: p.id, date: p.properties["日付"]?.date?.start || "", steps: j.steps ?? null, sleep: j.sleep ?? null, weight: j.weight ?? null, energy: j.energy ?? null };
+            return { id: p.id, date: p.properties["日付"]?.date?.start || "", steps: j.steps ?? null, sleep: j.sleep ?? null, weight: j.weight ?? null, energy: j.energy ?? null, fat: j.fat ?? null, hr: j.hr ?? null, period: j.period ?? null };
           });
           return cors(JSON.stringify({ results: out }));
         }
@@ -1428,8 +1428,10 @@ async function diaryFetch(request, env, url) {
           const num = v => { const n = Number(String(v ?? "").replace(/[^0-9.\-]/g, "")); return String(v ?? "").trim() !== "" && isFinite(n) ? n : null; };
           const jst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
           const date = /^\d{4}-\d\d-\d\d/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : jst;
-          const vals = { steps: num(p.steps), sleep: num(p.sleep), weight: num(p.weight), energy: num(p.energy) };
-          if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・消費エネルギーのどれかを入れてください" }), 400);
+          let fat = num(p.fat); if (fat !== null && fat > 0 && fat <= 1) fat = Math.round(fat * 1000) / 10;   // 0.215 → 21.5%
+          let per = num(p.period); if (per !== null) per = per > 0 ? 1 : 0;
+          const vals = { steps: num(p.steps), sleep: num(p.sleep), weight: num(p.weight), energy: num(p.energy), fat, hr: num(p.hr), period: per };
+          if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・体脂肪率・心拍数・月経のどれかを入れてください" }), 400);
           const ex = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
             filter: { and: [{ property: "種類", select: { equals: "ヘルスケア" } }, { property: "日付", date: { equals: date } }] }, page_size: 1 });
           let cur = {}; const old = ex.results[0];
