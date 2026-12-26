@@ -427,8 +427,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
   </section>
 
   <div class="tabs">
-    <button data-tab="list">取引</button>
-    <button data-tab="category" class="on">カテゴリ</button>
+    <button data-tab="list" class="on">取引</button>
+    <button data-tab="category">カテゴリ</button>
     <button data-tab="analysis">分析</button>
     <button data-tab="goals">貯める</button>
     <button data-tab="account">口座</button>
@@ -594,7 +594,7 @@ function currentFiscalMonth(){
 
 let state = {
   month: currentFiscalMonth(),  // 26日締めの当月から開始
-  tab: "category",
+  tab: "list",
   options: { categories: [], accounts: [] },
   summary: null,
 };
