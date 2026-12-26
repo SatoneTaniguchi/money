@@ -156,8 +156,6 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/></svg>1日</button>
   <button id="nMoney" onclick="go('money')">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 7.5 12 12l3.5-4.5M12 12v5M9 13h6M9 15.5h6"/></svg>家計簿</button>
-  <button id="nInbox" onclick="go('inbox')" style="position:relative">
-    <svg viewBox="0 0 24 24"><path d="M4 13.5 6.5 5h11L20 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13.5h4.5l1 2.5h5l1-2.5H20"/></svg>確認<i id="nInboxN" style="display:none;position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:9px;background:var(--coral);color:#fff;font-size:10px;font-style:normal;line-height:16px;padding:0 4px;text-align:center"></i></button>
   <button id="nDiary" onclick="go('diary')">
     <svg viewBox="0 0 24 24"><path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z"/><path d="M6 3.5v17M9.5 8h6M9.5 11.5h6"/></svg>日記</button>
   <button id="nVita" onclick="go('vita')">
@@ -171,7 +169,7 @@ const MONEY_API = 'https://dry-shadow-b5c5.fituni19taniguchi.workers.dev';
 const DIARY_API = MONEY_API;   // 日記・つぶやきも家計簿と同じ Worker が受ける
 const WEEK = ['日','月','火','水','木','金','土'];
 const PANES = { day:'pDay', money:'pMoney', inbox:'pInbox', diary:'pDiary', vita:'pVita' };
-const NAVS  = { day:'nDay', money:'nMoney', inbox:'nInbox', diary:'nDiary', vita:'nVita' };
+const NAVS  = { day:'nDay', money:'nMoney', inbox:'nMoney', diary:'nDiary', vita:'nVita' };
 
 const pad = n => String(n).padStart(2,'0');
 function todayStr(){ const d = new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
@@ -182,10 +180,15 @@ function yen(n){ return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'
 function kindOf(k){ k = String(k || '').replace(/\s/g,''); return k.includes('固定費') ? 'fixed' : k.includes('収入') ? 'income' : k.includes('支出') ? 'variable' : 'ignore'; }
 
 // 確認待ちの件数をタブに表示（確認画面が postMessage で知らせる／起動時に一度だけ取得）
-function setInboxCount(n){ const el = document.getElementById('nInboxN'); el.textContent = n > 99 ? '99+' : n; el.style.display = n > 0 ? '' : 'none'; }
+function setInboxCount(n){
+  const f = document.querySelector('#pMoney iframe');
+  window._inboxN = n;
+  if (f && f.contentWindow && f.src) { try { f.contentWindow.postMessage({ type: 'inbox-count', n: n }, '*'); } catch (err) {} }
+}
 window.addEventListener('message', e => {
   const d = e.data; if (!d) return;
   if (d.type === 'inbox-count') setInboxCount(d.n);
+  if (d.type === 'go-tab' && PANES[d.tab]) go(d.tab);
   // 確認画面で確定した取引は、Notionの読み込みを待たずに家計簿へすぐ出す（あとでNotionの値に入れ替わる）
   if (d.type === 'tx-added' || d.type === 'money-changed') {
     if (d.type === 'tx-added' && d.tx) {
@@ -214,9 +217,10 @@ window.addEventListener('load', preloadPanes);
 let cur = 'day';
 function go(name){
   if (!PANES[name]) return;
+  const navName = name === 'inbox' ? 'money' : name;   // 確認は家計簿の中のボタンから開く（下のタブは家計簿のまま）
   Object.keys(PANES).forEach(k => {
     document.getElementById(PANES[k]).classList.toggle('on', k === name);
-    document.getElementById(NAVS[k]).classList.toggle('on', k === name);
+    document.getElementById(NAVS[k]).classList.toggle('on', k === navName);
   });
   const f = document.querySelector('#' + PANES[name] + ' iframe');
   if (f && !f.src) f.src = f.dataset.src + "?v=" + Math.floor(Date.now() / 60000);   // 1分ごとに別URL＝最新版を取りにいく（GitHub Pagesは10分キャッシュのため）

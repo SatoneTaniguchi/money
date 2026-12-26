@@ -55,7 +55,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 </head>
 <body>
 <div class="wrap">
-  <h1>確認待ち <span class="n" id="cnt"></span></h1>
+  <h1><button onclick="try{parent.postMessage({type:'go-tab',tab:'money'},'*')}catch(e){}" style="border:none;background:none;font-size:22px;padding:0 8px 0 0;cursor:pointer;color:inherit">‹</button>確認待ち <span class="n" id="cnt"></span></h1>
   <div class="bar">
     <button class="chip" onclick="load()">↻ 読み込み直す</button>
     <button class="chip pri" id="bulk" onclick="bulkConfirm()" style="display:none">ルール一致をまとめて確定</button>

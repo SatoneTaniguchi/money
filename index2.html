@@ -377,6 +377,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
         <div class="logo-sub">LIFE LOG</div>
       </div>
       <div class="mnav">
+        <button id="inboxBtn" title="確認待ち" style="position:relative;margin-right:6px;background:#fff;border:1px solid var(--line);width:34px;height:34px;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 13.5 6.5 5h11L20 13.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 13.5h4.5l1 2.5h5l1-2.5H20"/></svg><i id="inboxN" style="display:none;position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#e0465e;color:#fff;font-size:10px;font-style:normal;font-weight:700;line-height:17px;text-align:center;box-sizing:border-box"></i></button>
         <button id="prev">‹</button>
         <span class="mlabel tabular" id="mlabel">----</span>
         <button id="next">›</button>
@@ -636,6 +637,10 @@ function applyPending(s){
   lsSet("pendTx", keep);
   return changed;
 }
+function setInboxBadge(n){ const el=document.getElementById("inboxN"); if(!el) return; el.textContent = n>99?"99+":n; el.style.display = n>0?"":"none"; }
+document.getElementById("inboxBtn").onclick = ()=>{ try{ parent.postMessage({type:"go-tab", tab:"inbox"}, "*"); }catch(e){ location.href="inbox.html"; } };
+fetch(API+"/inbox/pending").then(r=>r.json()).then(j=>{ if(j&&j.items) setInboxBadge(j.items.length); }).catch(()=>{});
+window.addEventListener("message", e=>{ if(e.data && e.data.type==="inbox-count") setInboxBadge(e.data.n); });
 window.addEventListener("message", e=>{
   const d = e.data; if(!d || (d.type !== "tx-added" && d.type !== "money-changed")) return;
   if(state.summary && applyPending(state.summary)) recomputeSummary();
