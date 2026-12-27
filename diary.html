@@ -1950,35 +1950,27 @@ async function saveLogEntry() {
   if (!date) { showToast('日付を選択してください', 'err'); return false; }
   if (!good1 && !body) { showToast('内容を入力してください', 'err'); return false; }
 
-  const btn = document.getElementById('saveLogBtn');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span><span>保存中...</span>';
-
-  try {
-    // Upload photo if present
-    let fileId = null;
-    if (logPendingPhoto) {
-      fileId = await uploadFileToNotion(logPendingPhoto.file, 'diary');
+  // 待たせない: 入力を控えて画面はすぐ空にし、写真のアップロードと保存は裏で進める。失敗したら入力を戻す。
+  const photo = logPendingPhoto;
+  const snap = { date, title, mood, comfort, energy, tags, good1, good2, good3, learning, nextAction, body };
+  resetLogEntryForm();
+  showToast('保存しています…（そのまま他の操作をして大丈夫です）', 'ok');
+  (async () => {
+    try {
+      let fileId = null;
+      if (photo) fileId = await uploadFileToNotion(photo.file, 'diary');
+      const payload = { date, title, mood: mood ? Number(mood) : undefined, comfort, energy, tags, good1, good2, good3, learning, nextAction, body, fileId };
+      await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      showToast('ライフログDBに保存しました ✦', 'ok');
+      try { if (typeof loadDiaries === 'function') loadDiaries(); } catch (e) {}
+    } catch (e) {
+      showToast('保存に失敗したので入力を戻しました: ' + e.message, 'err');
+      const put = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+      put('logDate', snap.date); put('logTitle', snap.title); put('logGood1', snap.good1); put('logGood2', snap.good2);
+      put('logGood3', snap.good3); put('logLearning', snap.learning); put('logNextAction', snap.nextAction); put('logBody', snap.body);
     }
-
-    const payload = { date, title, mood: mood ? Number(mood) : undefined, comfort, energy, tags, good1, good2, good3, learning, nextAction, body, fileId };
-
-    await workerFetch('/diary', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(payload),
-    });
-
-    showToast('ライフログDBに保存しました ✦', 'ok');
-    resetLogEntryForm();
-    return true;
-  } catch (e) {
-    showToast('保存失敗: ' + e.message, 'err');
-    return false;
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = '<span>💾</span><span>ライフログDBに保存する</span>';
-  }
+  })();
+  return true;
 }
 
 function resetLogEntryForm() {

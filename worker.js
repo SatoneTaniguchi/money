@@ -1073,7 +1073,7 @@ async function lifelogRelations(key, dateStr) {
   } catch (e) { return {}; }
 }
 
-async function diaryFetch(request, env, url) {
+async function diaryFetch(request, env, url, ctx) {
   const NOTION_TWEET_KEY = env.NOTION_TWEET_KEY;
   const NOTION_DIARY_KEY = env.NOTION_DIARY_KEY;
   if (!NOTION_TWEET_KEY || !NOTION_DIARY_KEY) {
@@ -1306,7 +1306,6 @@ async function diaryFetch(request, env, url) {
           };
         }
 
-        Object.assign(properties, await lifelogRelations(NOTION_DIARY_KEY, date));
         const pageBody = { parent: { database_id: NOTION_DIARY_DB }, properties };
 
         if (body) {
@@ -1324,6 +1323,18 @@ async function diaryFetch(request, env, url) {
           NOTION_DIARY_KEY,
           pageBody
         );
+        // 週・月・年へのリレーションは、返事を待たせず裏で付ける
+        const link = (async () => {
+          try {
+            const rel = await lifelogRelations(NOTION_DIARY_KEY, date);
+            if (res && res.id && Object.keys(rel).length) {
+              await fetch(`https://api.notion.com/v1/pages/${res.id}`, { method: "PATCH",
+                headers: { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
+                body: JSON.stringify({ properties: rel }) });
+            }
+          } catch (e) { /* 失敗しても日記は保存済み */ }
+        })();
+        if (ctx && ctx.waitUntil) ctx.waitUntil(link); else await link;
         return cors(JSON.stringify(res));
       }
 
@@ -2212,7 +2223,7 @@ async function confirmCandidate(env, input) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     try {
@@ -2220,7 +2231,7 @@ export default {
       if (url.pathname === "/inbox" && request.method === "POST") return await inboxPush(request, env);
       if (!(await authOk(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
       if (url.pathname.startsWith("/inbox/")) return await inboxApp(request, env, url);
-      if (DIARY_ROUTE.test(url.pathname)) return await diaryFetch(request, env, url);
+      if (DIARY_ROUTE.test(url.pathname)) return await diaryFetch(request, env, url, ctx);
       if (url.pathname === "/options" && request.method === "GET") {
         return json(await getOptions(env));
       }
