@@ -512,7 +512,7 @@ async function updateTransaction(env, input) {
 
 // 明細の検索（全期間・新しい順）。空白で区切ると「すべての語を含む」になる。
 // 1語は、メモ・カテゴリ・サブカテゴリ・口座のどれかに含まれていれば当たり（例：「電気」→ サブカテゴリ「電気代」やメモの「〇〇電気」）
-const SEARCH_LIMIT = 200;
+const SEARCH_LIMIT = 3000;   // Workerからの呼び出し回数の上限に当たらないための天井（100件ごとに1回）
 async function searchTransactions(env, q) {
   const words = String(q || "").trim().split(/[\s　]+/).filter(Boolean).slice(0, 5);
   if (!words.length) return { ok: true, transactions: [], more: false };
