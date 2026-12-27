@@ -441,7 +441,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <button data-tab="calendar" aria-label="カレンダー"><span data-ic="calendar"></span></button>
   </div>
 
-  <div id="searchBox" style="padding:16px 20px 0">
+  <div id="searchBox" style="padding:16px 20px 0;display:none">
     <input type="search" id="searchInput" placeholder="明細を検索（例：電気）" aria-label="明細を検索" enterkeyhint="search" autocomplete="off" style="border:2px solid #111;font-size:16px">
   </div>
 
@@ -1150,7 +1150,7 @@ function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
   if((analysisChart || analysisCharts.length) && state.tab !== "analysis"){ destroyAnalysisCharts(); }
-  $("searchBox").style.display = state.tab === "list" ? "" : "none";
+  $("searchBox").style.display = state.tab === "list" && search.ready ? "" : "none";
   if(state.tab === "list" && search.q){ renderSearch(); return; }
 
   if(state.tab === "category"){
@@ -1243,7 +1243,13 @@ function renderTab(){
 }
 
 // ---- 明細の検索（「取引」タブ。月に関係なく全期間、新しい順） ----
-const search = { q:"", result:null, error:"", seq:0, timer:null };
+const search = { ready:false, q:"", result:null, error:"", seq:0, timer:null };
+// Workerに検索（/search）が公開されるまでは、検索欄を出さない
+fetch(API + "/search?q=").then(r=>r.json()).then(d=>{
+  if(!d.ok) return;
+  search.ready = true;
+  if(state.tab === "list") $("searchBox").style.display = "";
+}).catch(()=>{});
 function onSearchInput(){
   const q = $("searchInput").value.trim();
   if(q === search.q) return;
