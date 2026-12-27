@@ -1034,6 +1034,18 @@ async function llFindOrCreate(key, dbId, titleProp, name, dateProp, start, end, 
   const c = await notionPost("https://api.notion.com/v1/pages", key, { parent: { database_id: dbId }, properties: props });
   return c.id;
 }
+async function llEnsureRel(key, pageId, prop, targetId) {
+  try {
+    const h = { "Authorization": `Bearer ${key}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+    const r = await fetch(`https://api.notion.com/v1/pages/${pageId}`, { headers: h });
+    const pg = await r.json();
+    const cur = ((pg.properties && pg.properties[prop] && pg.properties[prop].relation) || []).map(x => x.id);
+    const norm = (x) => String(x).replace(/-/g, "");
+    if (cur.some(x => norm(x) === norm(targetId))) return;
+    await fetch(`https://api.notion.com/v1/pages/${pageId}`, { method: "PATCH", headers: h,
+      body: JSON.stringify({ properties: { [prop]: { relation: [...cur.map(id => ({ id })), { id: targetId }] } } }) });
+  } catch (e) { /* リレーション補完に失敗しても日記の保存は止めない */ }
+}
 // 失敗しても日記の保存は止めない（空のオブジェクトを返す）
 async function lifelogRelations(key, dateStr) {
   try {
@@ -1044,6 +1056,11 @@ async function lifelogRelations(key, dateStr) {
       { LIFELOG_Year: { relation: [{ id: yearId }] } });
     const weekId = await llFindOrCreate(key, LL_WEEK_DB, "名前", w.week, "日付", w.weekStart, w.weekEnd,
       { LIFELOG_Month: { relation: [{ id: monthId }] }, LIFELOG_Year: { relation: [{ id: yearId }] } });
+    // 既に存在していた週・月ページにリレーションが抜けていたら足す（新規作成のときは作成時に付くので何も起きない）。
+    // Notion側は双方向リレーションなので、片側を付ければ反対側にも映る。
+    await llEnsureRel(key, monthId, "LIFELOG_Year", yearId);
+    await llEnsureRel(key, weekId, "LIFELOG_Month", monthId);
+    await llEnsureRel(key, weekId, "LIFELOG_Year", yearId);
     return {
       "(c) LIFELOG_Year":   { relation: [{ id: yearId }] },
       "(c) LIFELOG_Month":  { relation: [{ id: monthId }] },
