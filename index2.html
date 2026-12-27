@@ -1362,11 +1362,80 @@ async function renderAccountTab(c){
           + '</div></div>';
       });
     });
-    c.innerHTML = h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
+    c.innerHTML = '<div id="accCards"></div>' + h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
+    renderCardPaid($("accCards"));
     renderBills($("accBills"));
   };
   draw(accBalCache || lsGet("balances"));
   const b = await fetchBalances(); draw(b);
+}
+
+// ---- クレカの支払い確認（月ごと。記録は AppPrefs ＝ Notion に保存） ----
+// キーは "cardpaid:YYYY-MM"、中身は { カード名: { amount: 支払った額, date: 記録した日 } }
+let cardPrefs = null, cardSaving = false;
+async function renderCardPaid(box){
+  const month = state.month, s = state.summary;
+  if(!s || s.month !== month) return;
+  if(!cardPrefs){
+    box.innerHTML = '<div class="hint">クレカの支払い記録を読み込み中…</div>';
+    try{
+      const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
+      if(!d.prefs) throw new Error(d.error || "prefs error");
+      cardPrefs = d.prefs;
+    }catch(e){ box.innerHTML = '<div class="hint">クレカの支払い記録を読み込めませんでした</div>'; return; }
+    if(!box.isConnected || state.month !== month) return;
+  }
+  const rec = cardPrefs["cardpaid:"+month] || {}, act = s.byAccount || {};
+  const cards = Array.from(new Set([
+    ...(state.options.accounts||[]).filter(a=>a.type === "カード系列").map(a=>a.name), ...Object.keys(rec)
+  ])).filter(n => rec[n] || (act[n] && act[n].out > 0));
+  const used = n => (act[n] && act[n].out) || 0;
+  const total = cards.reduce((x,n)=> x + (rec[n] ? rec[n].amount : used(n)), 0);
+  const left = cards.filter(n=>!rec[n]).reduce((x,n)=> x + used(n), 0);
+  let h = '<div class="acc-sec"><span>クレカの支払い（'+escH(month)+'の利用分）</span><span class="tabular">'+yen(total)+'</span></div>';
+  if(!cards.length){ box.innerHTML = h + '<div class="hint">この月のカード利用はありません</div>'; return; }
+  h += '<div class="hint" style="margin:0 4px 6px">未払い '+yen(left)+'。金額が明細と違うときは、直してから記録してください</div>';
+  h += cards.map((n,i)=>{
+    const r = rec[n], diff = r ? r.amount - used(n) : 0;
+    return '<div class="txrow" style="flex-wrap:wrap;gap:8px;margin-bottom:8px"><div style="flex:1;min-width:0"><div class="m">'+escH(accLabel(n))+'</div>'
+      + '<div class="s">家計簿の利用額 '+yen(used(n))+(payNote(n) ? ' · '+escH(payNote(n)) : '')+'</div>'
+      + (r ? '<div class="s" style="color:var(--green);font-weight:700">✓ 支払い済み '+yen(r.amount)+'（'+escH(r.date.slice(5).replace("-","/"))+'に記録）'+(diff ? '　差額 '+(diff>0?"+":"−")+yen(Math.abs(diff)) : '')+'</div>' : '')
+      + '</div>'
+      + (r ? '<button data-undo="'+i+'" style="border:none;background:none;text-decoration:underline;font:inherit;font-size:12px;cursor:pointer">取り消す</button>'
+           : '<div style="display:flex;gap:8px;width:100%"><input type="number" inputmode="numeric" min="0" data-amount="'+i+'" value="'+used(n)+'" aria-label="支払った金額" style="flex:1;min-width:0;border:2px solid #111;font-size:16px">'
+             + '<button data-pay="'+i+'" style="white-space:nowrap;border:2px solid #111;border-radius:12px;background:var(--yellow);padding:0 14px;font:inherit;font-weight:700;cursor:pointer">支払い済み</button></div>')
+      + '</div>';
+  }).join("");
+  box.innerHTML = h;
+  const save = async (name, value)=>{
+    if(cardSaving) return;
+    cardSaving = true;
+    const key = "cardpaid:"+month;
+    try{
+      // 別の端末の記録を消さないように、保存の直前に取り直してから足す
+      const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
+      if(!d.prefs) throw new Error(d.error || "prefs error");
+      const next = { ...(d.prefs[key] || {}) };
+      if(value) next[name] = value; else delete next[name];
+      const res = await AppPrefs.set(API, key, Object.keys(next).length ? next : null);
+      if(!res.ok) throw new Error(res.error || "save error");
+      cardPrefs = d.prefs; cardPrefs[key] = next;
+      toast(value ? "支払い済みを記録しました" : "記録を取り消しました");
+    }catch(e){ toast("保存に失敗しました: " + e.message, true); }
+    cardSaving = false;
+    if(box.isConnected && state.month === month) renderCardPaid(box);
+  };
+  box.querySelectorAll("[data-pay]").forEach(b=>{
+    b.onclick = ()=>{
+      const v = box.querySelector('[data-amount="'+b.dataset.pay+'"]').value, amount = Number(v);
+      if(v === "" || !(amount >= 0)){ toast("金額を入力してください", true); return; }
+      const t = new Date(), date = t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+      save(cards[b.dataset.pay], { amount: Math.round(amount), date });
+    };
+  });
+  box.querySelectorAll("[data-undo]").forEach(b=>{
+    b.onclick = ()=>{ if(confirm("支払い済みの記録を取り消しますか？")) save(cards[b.dataset.undo], null); };
+  });
 }
 
 // 口座・カードごとの「引き落とし先／支払い元」（アプリ側の表示用。名前に含まれる文字で判定）
