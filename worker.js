@@ -1264,7 +1264,7 @@ async function diaryFetch(request, env, url) {
         if (payload.mood !== undefined && payload.mood !== null) properties["(A)気分"] = { number: Number(payload.mood) };
         if (comfort      !== undefined && comfort !== null) properties["快適度"]        = { number: Number(comfort) };
         if (energy       !== undefined && energy !== null) properties["エネルギー度"]   = { number: Number(energy) };
-        if (nextAction)                 properties["Next Action"]    = { rich_text: [{ text: { content: nextAction } }] };
+        if (nextAction)                 properties["Next Action"]    = { select: { name: String(nextAction).replace(/,/g, "、").slice(0, 90) } };
         if (habitProgress !== undefined) properties["(d) Habit進捗"] = { number: Number(habitProgress) };
         if (select       !== undefined) properties["(A)セレクト"]    = { number: Number(select) };
 
