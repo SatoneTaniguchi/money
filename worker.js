@@ -510,6 +510,53 @@ async function updateTransaction(env, input) {
   return { ok: true, id: input.id, month: monthStr };
 }
 
+// 明細の検索（全期間・新しい順）。空白で区切ると「すべての語を含む」になる。
+// 1語は、メモ・カテゴリ・サブカテゴリ・口座のどれかに含まれていれば当たり（例：「電気」→ サブカテゴリ「電気代」やメモの「〇〇電気」）
+const SEARCH_LIMIT = 200;
+async function searchTransactions(env, q) {
+  const words = String(q || "").trim().split(/[\s　]+/).filter(Boolean).slice(0, 5);
+  if (!words.length) return { ok: true, transactions: [], more: false };
+  const [cats, accs, dateProp, txTitleProp, db] = await Promise.all([
+    getCategories(env), getAccounts(env), findDateProp(env, env.DB_TX), getTitleProp(env, env.DB_TX), notion(env, `databases/${env.DB_TX}`),
+  ]);
+  // Notionは、選択肢に無い値で絞り込むとエラーになることがあるので、実際にある選択肢だけを使う
+  const subOptions = (db.properties[P.subcat]?.select?.options || []).map((o) => o.name);
+  const norm = (s) => String(s || "").normalize("NFKC").toLowerCase();
+  const groups = words.map((w) => {
+    const hit = (name) => norm(name).includes(norm(w));
+    const or = [...new Set([w, w.normalize("NFKC")])].map((v) => ({ property: txTitleProp, title: { contains: v } }));
+    for (const s of subOptions) if (hit(s)) or.push({ property: P.subcat, select: { equals: s } });
+    for (const c of Object.values(cats.byId)) if (hit(c.name)) or.push({ property: P.category, relation: { contains: c.id } });
+    for (const [id, a] of Object.entries(accs.byId)) {
+      if (!hit(a.name)) continue;
+      or.push({ property: P.accOut, relation: { contains: id } }, { property: P.accIn, relation: { contains: id } });
+    }
+    return { or: or.slice(0, 100) };
+  });
+
+  const txs = [];
+  let cursor;
+  do {
+    const body = { page_size: 100, filter: { and: groups }, sorts: [{ property: dateProp, direction: "descending" }] };
+    if (cursor) body.start_cursor = cursor;
+    const data = await notion(env, `databases/${env.DB_TX}/query`, "POST", body);
+    txs.push(...data.results);
+    cursor = data.has_more ? data.next_cursor : undefined;
+  } while (cursor && txs.length < SEARCH_LIMIT);
+
+  const transactions = txs.map((t) => {
+    const pr = t.properties;
+    const cat = cats.byId[pr[P.category]?.relation?.[0]?.id];
+    const acc = accs.byId[pr[P.accOut]?.relation?.[0]?.id] || accs.byId[pr[P.accIn]?.relation?.[0]?.id];
+    return {
+      id: t.id, date: pr[dateProp]?.date?.start || "", amount: pr[P.amount]?.number || 0,
+      category: cat?.name || "", subcategory: pr[P.subcat]?.select?.name || "", kind: cat?.kind || "",
+      account: acc?.name || "", memo: (pr[txTitleProp]?.title || []).map((x) => x.plain_text).join(""),
+    };
+  });
+  return { ok: true, transactions, more: !!cursor };
+}
+
 // カテゴリとサブカテゴリだけを付け直す（日付・金額・口座・メモ・月は触らない）。古い月のページが無くても使える
 async function recategorizeTransaction(env, input) {
   if (!input.id) throw new Error("id が必要です");
@@ -2285,6 +2332,9 @@ export default {
         const month = url.searchParams.get("month");
         if (!month) return json({ ok: false, error: "month が必要です (例 2026-06)" }, 400);
         return json(await getSummary(env, month));
+      }
+      if (url.pathname === "/search" && request.method === "GET") {
+        return json(await searchTransactions(env, url.searchParams.get("q")));
       }
       if (url.pathname === "/add" && request.method === "POST") {
         const input = await request.json();

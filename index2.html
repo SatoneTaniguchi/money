@@ -441,6 +441,10 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <button data-tab="calendar" aria-label="カレンダー"><span data-ic="calendar"></span></button>
   </div>
 
+  <div id="searchBox" style="padding:16px 20px 0">
+    <input type="search" id="searchInput" placeholder="明細を検索（例：電気）" aria-label="明細を検索" enterkeyhint="search" autocomplete="off" style="border:2px solid #111;font-size:16px">
+  </div>
+
   <div id="content" class="list">
     <div class="loading"><span class="spin"></span>読み込み中…</div>
   </div>
@@ -1146,6 +1150,8 @@ function renderTab(){
   const s = state.summary, c = $("content");
   if(donutChart){ donutChart.destroy(); donutChart = null; }
   if((analysisChart || analysisCharts.length) && state.tab !== "analysis"){ destroyAnalysisCharts(); }
+  $("searchBox").style.display = state.tab === "list" ? "" : "none";
+  if(state.tab === "list" && search.q){ renderSearch(); return; }
 
   if(state.tab === "category"){
     const entries = Object.entries(s.byCategory)
@@ -1235,6 +1241,58 @@ function renderTab(){
     renderBills(c);
   }
 }
+
+// ---- 明細の検索（「取引」タブ。月に関係なく全期間、新しい順） ----
+const search = { q:"", result:null, error:"", seq:0, timer:null };
+function onSearchInput(){
+  const q = $("searchInput").value.trim();
+  if(q === search.q) return;
+  search.q = q; search.result = null; search.error = ""; search.seq++;
+  clearTimeout(search.timer);
+  if(!q){
+    if(state.summary) renderTab(); else $("content").innerHTML = '<div class="loading"><span class="spin"></span>読み込み中…</div>';
+    return;
+  }
+  renderSearch();
+  search.timer = setTimeout(runSearch, 400);   // 打ち終わるのを少し待ってから探す
+}
+async function runSearch(){
+  const q = search.q, seq = ++search.seq;
+  if(!q) return;
+  try{
+    const r = await fetch(API + "/search?q=" + encodeURIComponent(q) + "&t=" + Date.now());
+    const d = await r.json();
+    if(seq !== search.seq) return;   // 入力が変わっていたら捨てる
+    if(!d.ok) throw new Error(d.error === "not found" ? "サーバー側の更新（Workerの公開）がまだです" : (d.error || "search error"));
+    search.result = d; search.error = "";
+  }catch(e){
+    if(seq !== search.seq) return;
+    search.result = null; search.error = e.message;
+  }
+  if(state.tab === "list") renderSearch();
+}
+function renderSearch(){
+  const c = $("content"), d = search.result;
+  if(search.error){ c.innerHTML = '<div class="empty">検索に失敗しました<br>'+escH(search.error)+'</div>'; return; }
+  if(!d){ c.innerHTML = '<div class="loading"><span class="spin"></span>検索中…</div>'; return; }
+  const list = d.transactions;
+  if(!list.length){ c.innerHTML = '<div class="empty">「'+escH(search.q)+'」の明細はありません</div>'; return; }
+  const sum = list.reduce((a,t)=> a + ((t.kind||"").includes("収入") ? 0 : t.amount), 0);
+  c.innerHTML = '<div class="hint" style="margin:0 4px">'+list.length+'件'+(d.more?"以上（新しい分を表示）":"")+'・新しい順　収入以外の合計 '+yen(sum)+'</div>'
+    + list.map((t,i)=>{
+      const inc = (t.kind||"").includes("収入");
+      return '<div class="txrow"><div class="txmain" data-i="'+i+'" style="flex:1;min-width:0">'
+        + '<div class="m">'+escH(t.memo || t.category || "（無題）")+'</div>'
+        + '<div class="s">'+escH((t.date||"").slice(0,10).replace(/-/g,"/"))+' · '+escH(t.category)+(t.subcategory?' ＞ '+escH(t.subcategory):'')+(t.account?' · '+escH(t.account):'')+'</div></div>'
+        + '<div class="a" data-i="'+i+'" style="color:'+(inc?"var(--green)":"var(--ink)")+'">'+(inc?"+":"−")+yen(t.amount)+'</div>'
+        + '<button class="del" data-i="'+i+'">🗑</button></div>';
+    }).join("");
+  c.querySelectorAll(".txmain, .a").forEach(el=>{ el.onclick = ()=> openEditSheet(list[el.dataset.i]); });
+  c.querySelectorAll(".del").forEach(b=>{
+    b.onclick = (e)=>{ e.stopPropagation(); const t = list[b.dataset.i]; deleteTx(t.id, t.category+' '+yen(t.amount)); };
+  });
+}
+$("searchInput").addEventListener("input", onSearchInput);
 
 // 口座のアイコン（バッジ）：銀行は黄色の丸＋頭文字、カードは白、QR・電子決済は黒
 const ACC_MARK = { "東京スター銀行":"東", "楽天銀行":"楽", "福岡銀行":"福", "西日本シティ銀行":"西", "楽天証券":"証", "PayPay":"P", "楽天ペイ":"R", "Suica":"S", "現金":"¥", "持ち株会用口座":"持" };
@@ -1535,6 +1593,7 @@ async function submitTx(){
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || "error");
     toast(isEdit ? "更新しました" : "追加しました");
+    if(search.q) runSearch();
     if(!isEdit && d.month !== state.month){
       state.month = d.month; await loadSummary();
     }else{
@@ -1666,6 +1725,7 @@ async function deleteTx(id, label){
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || "delete error");
     toast("削除しました");
+    if(search.q) runSearch();
   }catch(e){
     toast("削除に失敗しました。元に戻します", true);
     if(s && backup){ s.transactions = backup; recomputeSummary(); }
