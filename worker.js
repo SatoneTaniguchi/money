@@ -1550,7 +1550,10 @@ async function diaryFetch(request, env, url, ctx) {
           const date = /^\d{4}-\d\d-\d\d/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : jst;
           let fat = num(p.fat); if (fat !== null && fat > 0 && fat <= 1) fat = Math.round(fat * 1000) / 10;   // 0.215 → 21.5%
           let per = num(p.period); if (per !== null) per = per > 0 ? 1 : 0;
-          const vals = { steps: num(p.steps), sleep: num(p.sleep), weight: num(p.weight), energy: num(p.energy), fat, hr: num(p.hr), period: per };
+          // データがない日は「合計」が0になって届く。0は「なし」として無視する（本当の値を0で上書きしない）。月経だけは0（なし）に意味がある
+        const pos = v => (v !== null && v > 0 ? v : null);
+        if (fat !== null && fat <= 0) fat = null;
+        const vals = { steps: pos(num(p.steps)), sleep: pos(num(p.sleep)), weight: pos(num(p.weight)), energy: pos(num(p.energy)), fat, hr: pos(num(p.hr)), period: per };
           if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・体脂肪率・心拍数・月経のどれかを入れてください" }), 400);
           const ex = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
             filter: { and: [{ property: "種類", select: { equals: "ヘルスケア" } }, { property: "日付", date: { equals: date } }] }, page_size: 1 });
