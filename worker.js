@@ -993,7 +993,7 @@ const NOTION_TWEET_DB  = "37161552809a80b2a185c70c30b1ba96";
 const NOTION_DIARY_DB  = "ff6f6ff756f745e6987ab6b5baf52335";
 const VITA_DB = "44261552809a814586b0deb9c102ff13";   // 美容ログ
 
-const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|diary(\/(update|relink|[a-f0-9\-]+))?|vita\/(state|photos|photo|photo\/delete|health))$/;
+const DIARY_ROUTE = /^\/(tweet|tweets|upload|diaries|lifelog|lifelog\/weekly-note|prefs|diary(\/(update|relink|[a-f0-9\-]+))?|vita\/(state|photos|photo|photo\/delete|health))$/;
 
 function cors(body, status = 200, extra = {}) {
   return new Response(body, {
@@ -1351,6 +1351,67 @@ async function diaryFetch(request, env, url) {
           }
         }
         return cors(JSON.stringify(d1));
+      }
+
+      // ── 設定の共有 GET/POST /prefs（端末ごとの設定をやめて、どの端末でも同じ設定にする）────────────
+      // 美容ログDBの「種類=設定」ページに、設定のJSONをコードブロックで保存する。POST {key, value} はその1項目だけを書き換える（value:null で削除）
+      if (path === "/prefs") {
+        const KEY = NOTION_DIARY_KEY, DB = VITA_DB;
+        const hdr = { "Authorization": `Bearer ${KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+        const q = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY,
+          { filter: { property: "種類", select: { equals: "設定" } }, page_size: 1 });
+        let id = q.results && q.results[0] ? q.results[0].id : null;
+        const readAll = async () => {
+          if (!id) return {};
+          let text = "", cur;
+          do {
+            const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100${cur ? "&start_cursor=" + cur : ""}`, { headers: hdr });
+            const d = await r.json();
+            for (const b of (d.results || [])) if (b.type === "code") text += (b.code.rich_text || []).map(t => t.plain_text).join("");
+            cur = d.has_more ? d.next_cursor : null;
+          } while (cur);
+          try { return text ? JSON.parse(text) : {}; } catch (e) { return {}; }
+        };
+        if (request.method === "GET") return cors(JSON.stringify({ ok: true, prefs: await readAll() }));
+        if (request.method === "POST") {
+          const { key, value } = await request.json();
+          if (typeof key !== "string" || !key || key.length > 80) return cors(JSON.stringify({ error: "key が必要です" }), 400);
+          const prefs = await readAll();
+          if (value === null || value === undefined) delete prefs[key]; else prefs[key] = value;
+          const json = JSON.stringify(prefs);
+          if (!id) {
+            const c = await notionPost("https://api.notion.com/v1/pages", KEY, { parent: { database_id: DB },
+              properties: { "名前": { title: [{ text: { content: "くらしログの設定（全端末で共通。直接は編集しないでください）" } }] }, "種類": { select: { name: "設定" } } } });
+            id = c.id;
+          } else {
+            const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100`, { headers: hdr });
+            const d = await r.json();
+            for (const b of (d.results || [])) await fetch(`https://api.notion.com/v1/blocks/${b.id}`, { method: "DELETE", headers: hdr });
+          }
+          const chunks = []; for (let i = 0; i < json.length; i += 2000) chunks.push(json.slice(i, i + 2000));
+          await fetch(`https://api.notion.com/v1/blocks/${id}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: [{ object: "block", type: "code",
+            code: { language: "json", rich_text: chunks.slice(0, 90).map(c => ({ type: "text", text: { content: c } })) } }] }) });
+          return cors(JSON.stringify({ ok: true }));
+        }
+      }
+
+      // ── 週のふりかえりを保存 POST /lifelog/weekly-note {date, summary, stop}（その週のまとめの「一言」に追記）──
+      if (path === "/lifelog/weekly-note" && request.method === "POST") {
+        const { date, summary, stop } = await request.json();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || (!summary && !stop)) return cors(JSON.stringify({ error: "date と内容が必要です" }), 400);
+        const rel = await lifelogRelations(NOTION_DIARY_KEY, date);
+        const weekId = rel["(c) LIFELOG_Weekly"] && rel["(c) LIFELOG_Weekly"].relation[0] && rel["(c) LIFELOG_Weekly"].relation[0].id;
+        if (!weekId) return cors(JSON.stringify({ error: "その週のまとめページが見つかりません" }), 500);
+        const hdr = { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
+        const pg = await (await fetch(`https://api.notion.com/v1/pages/${weekId}`, { headers: hdr })).json();
+        const old = (((pg.properties || {})["一言"] || {}).rich_text || []).map(t => t.plain_text).join("");
+        const add = [summary ? `【総括】${summary}` : "", stop ? `【やめること】${stop}` : ""].filter(Boolean).join("\n");
+        const next = (old ? old + "\n" : "") + add;
+        const parts = []; for (let i = 0; i < next.length; i += 1900) parts.push(next.slice(i, i + 1900));
+        const r = await fetch(`https://api.notion.com/v1/pages/${weekId}`, { method: "PATCH", headers: hdr,
+          body: JSON.stringify({ properties: { "一言": { rich_text: parts.map(c => ({ text: { content: c } })) } } }) });
+        if (!r.ok) return cors(JSON.stringify({ error: "保存に失敗しました" }), 500);
+        return cors(JSON.stringify({ ok: true }));
       }
 
       // ── 美容ログ（状態JSON・経過写真・ダウンタイム記録）────────────────────────

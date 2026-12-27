@@ -968,7 +968,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
           <label class="form-label">やめること（Not-To-Do）</label>
           <textarea class="form-textarea" id="weeklyStop" placeholder="来週はこれをやめてみよう…" style="min-height:64px"></textarea>
         </div>
-        <button class="submit-btn" onclick="saveWeeklyReview()">ローカルに保存する</button>
+        <button class="submit-btn" onclick="saveWeeklyReview()">保存する（週のまとめに入ります）</button>
       </div>
     </div>
   </div>
@@ -1213,7 +1213,6 @@ const WORKER_URL  = DEFAULT_WORKER_URL;
 try { localStorage.removeItem('ll_worker_url'); } catch (e) {}   // 古い設定（端末に残っていたWorker URL）は消す
 let todayTweetsCache = [];   // { id, ts, date, text, imageUrl, notionId, status }
 let diariesCache     = [];
-let weeklyReviews    = JSON.parse(localStorage.getItem('ll_weekly') || '[]');
 let pendingImage     = null; // { file, dataUrl }
 let pendingFileId    = null; // Notion file upload ID
 let chartInstance    = null;
@@ -2689,16 +2688,27 @@ async function deleteDiaryCard(notionId) {
 }
 
 // ─── Weekly review ────────────────────────────────────────────────────────────
-function saveWeeklyReview() {
+async function saveWeeklyReview() {
   const summary = document.getElementById('weeklyReview').value.trim();
   const stop    = document.getElementById('weeklyStop').value.trim();
   if (!summary && !stop) { showToast('内容を入力してください', 'err'); return; }
-  weeklyReviews.push({ id: Date.now().toString(), date: todayStr(), summary, stop });
-  localStorage.setItem('ll_weekly', JSON.stringify(weeklyReviews));
-  document.getElementById('weeklyReview').value = '';
-  document.getElementById('weeklyStop').value   = '';
-  showToast('ウィークリーレビューを保存しました ✦', 'ok');
+  try {
+    await workerFetch('/lifelog/weekly-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: todayStr(), summary, stop }) });
+    document.getElementById('weeklyReview').value = '';
+    document.getElementById('weeklyStop').value   = '';
+    showToast('ウィークリーレビューを保存しました ✦', 'ok');
+  } catch (e) { showToast('保存に失敗しました: ' + e.message, 'err'); }
 }
+// 以前この端末だけに保存していたふりかえりがあれば、一度だけNotion（週のまとめ）へ移して端末から消す
+(async function migrateWeekly() {
+  let old = [];
+  try { old = JSON.parse(localStorage.getItem('ll_weekly') || '[]'); } catch (e) { return; }
+  if (!Array.isArray(old) || !old.length) { try { localStorage.removeItem('ll_weekly'); } catch (e) {} return; }
+  try {
+    for (const w of old) await workerFetch('/lifelog/weekly-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: w.date, summary: w.summary, stop: w.stop }) });
+    localStorage.removeItem('ll_weekly');
+  } catch (e) { /* 失敗したら端末に残して、次回また試す */ }
+})();
 
 // ─── Stats ────────────────────────────────────────────────────────────────────
 function renderStats() {

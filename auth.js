@@ -89,3 +89,30 @@
     return res;
   };
 })();
+
+/* =====================================================================
+   設定の共有（AppPrefs）：端末ではなく Worker（Notion）に保存して、どの端末でも同じ設定にする
+   ・AppPrefs.load(base) → 設定をまとめて取る（メモリ上だけに持つ。端末には保存しない）
+   ・AppPrefs.set(base, key, value) → 1項目を保存（value:null で削除）
+   ===================================================================== */
+(function () {
+  if (window.AppPrefs) return;
+  var mem = null, loading = null;
+  window.AppPrefs = {
+    load: function (base) {
+      if (mem) return Promise.resolve(mem);
+      if (loading) return loading;
+      loading = fetch(base + '/prefs?t=' + Date.now()).then(function (r) { return r.json(); })
+        .then(function (d) { mem = d.prefs || {}; return mem; })
+        .catch(function () { return {}; })
+        .then(function (m) { loading = null; return m; });
+      return loading;
+    },
+    set: function (base, key, value) {
+      mem = mem || {};
+      if (value === null || value === undefined) delete mem[key]; else mem[key] = value;
+      return fetch(base + '/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key, value: value === undefined ? null : value }) })
+        .then(function (r) { return r.json(); });
+    }
+  };
+})();

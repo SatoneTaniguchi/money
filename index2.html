@@ -869,6 +869,7 @@ function fiscalNowInfo(){   // 今日が属する会計月と、その月の経�
   const start = u(fiscalStartDate(month)), end = u(fiscalEndDate(month)), today = Date.UTC(y, m-1, d);
   return { month: month, elapsed: Math.floor((today-start)/864e5)+1, total: Math.round((end-start)/864e5) };
 }
+let anNoBonusV = false;   // 賞与なしの表示（共有の設定から読む）
 async function renderAnalysisTab(c){
   const month = state.month, list = Analysis.monthsBack(month, 6);
   const key = "trend:"+list[0]+":"+month;
@@ -876,7 +877,7 @@ async function renderAnalysisTab(c){
   const draw = (tr)=>{
     if(state.tab !== "analysis" || state.month !== month) return;
     destroyAnalysisCharts();
-    const noB = !!lsGet("anNoBonus");
+    const noB = anNoBonusV;
     const r = Analysis.compute(tr, month, fiscalNowInfo(), noB);
     const pd = lsGet("pots2") || {}; const goal = Number(pd.monthlyGoal) || 0;
     c.innerHTML = '<style>'+Analysis.css+'</style>' + Analysis.html(r, goal);
@@ -918,7 +919,7 @@ async function renderAnalysisTab(c){
       }));
     }
     const bb = $("anBonus");
-    if(bb) bb.onclick = ()=>{ lsSet("anNoBonus", !noB); draw(tr); };
+    if(bb) bb.onclick = ()=>{ anNoBonusV = !noB; try{ AppPrefs.set(API, "anNoBonus", anNoBonusV); }catch(e){} draw(tr); };
     const gb = $("anGoalSet");
     if(gb) gb.onclick = async ()=>{
       const v = Number($("anGoal").value)||0;
@@ -927,6 +928,13 @@ async function renderAnalysisTab(c){
     };
   };
   fetchPots().then(()=>{ if(state.tab==="analysis" && state.month===month && trend && trend.ok) draw(trend); }).catch(()=>{});
+  // 「賞与なし」の切り替えは端末ではなく共有の設定（Notion）に保存。以前この端末にあった値は一度だけ移す
+  AppPrefs.load(API).then(pf=>{
+    const old = lsGet("anNoBonus");
+    if(old !== null){ try{ localStorage.removeItem("kk2:anNoBonus"); }catch(e){} if(pf.anNoBonus === undefined && old){ pf.anNoBonus = true; AppPrefs.set(API, "anNoBonus", true); } }
+    const v = !!pf.anNoBonus;
+    if(v !== anNoBonusV){ anNoBonusV = v; if(state.tab==="analysis" && state.month===month && trend && trend.ok) draw(trend); }
+  }).catch(()=>{});
   if(trend && trend.ok) draw(trend);
   else c.innerHTML = '<div class="loading"><span class="spin"></span>分析を計算中…</div>';
   try{
