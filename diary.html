@@ -1216,6 +1216,13 @@ const WORKER_URL  = DEFAULT_WORKER_URL;
 try { localStorage.removeItem('ll_worker_url'); } catch (e) {}   // 古い設定（端末に残っていたWorker URL）は消す
 let todayTweetsCache = [];   // { id, ts, date, text, imageUrl, notionId, status }
 let diariesCache     = [];
+let justSaved        = [];   // 保存した直後で、Notionの一覧にまだ出ていない日記（メモリだけ）
+function mergeJustSaved(list, inView) {
+  const ids = new Set(list.map(x => x.id));
+  justSaved = justSaved.filter(x => !ids.has(x.id));          // Notionに出てきたら役目終わり
+  const extra = justSaved.filter(x => inView(x));
+  return extra.concat(list);
+}
 let pendingImage     = null; // { file, dataUrl }
 let pendingFileId    = null; // Notion file upload ID
 let chartInstance    = null;
@@ -1960,9 +1967,16 @@ async function saveLogEntry() {
       let fileId = null;
       if (photo) fileId = await uploadFileToNotion(photo.file, 'diary');
       const payload = { date, title, mood: mood ? Number(mood) : undefined, comfort, energy, tags, good1, good2, good3, learning, nextAction, body, fileId };
-      await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const saved = await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       showToast('ライフログDBに保存しました ✦', 'ok');
-      try { if (typeof loadDiaries === 'function') loadDiaries(); } catch (e) {}
+      // Notionの一覧に出るまで少しかかることがあるので、いま作った日記は画面にそのまま載せておく（端末には保存しない）
+      try {
+        const mine = parseNotionDiary(saved);
+        if (mine && mine.id) {
+          justSaved.push(mine);
+          if (!diariesCache.some(x => x.id === mine.id)) { diariesCache.unshift(mine); renderDiaryCards(); renderStats(); }
+        }
+      } catch (e) {}
     } catch (e) {
       showToast('保存に失敗したので入力を戻しました: ' + e.message, 'err');
       const put = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
@@ -2067,7 +2081,7 @@ async function loadDiaries(range = 'week') {
     let q = `range=${range}`;
     if (range.indexOf('y:') === 0) { const a = range.split(':'); q = `year=${a[1]}` + (a[2] ? `&month=${a[2]}` : ''); }
     const data = await workerFetch(`/diaries?${q}`);
-    diariesCache = (data.results || []).map(parseNotionDiary);
+    diariesCache = mergeJustSaved((data.results || []).map(parseNotionDiary), () => range === 'week' || range === 'month' || String(range).indexOf('y:') === 0);
     diaryNextCursor = data.has_more && data.next_cursor ? data.next_cursor : null;
     renderDiaryCards();
     renderStats();
@@ -2090,7 +2104,7 @@ async function loadDiaryCalendar() {
   container.innerHTML = `<div class="no-data"><span class="spinner"></span><br><br>読み込み中...</div>`;
   try {
     const data = await workerFetch(`/diaries?year=${dcalYear}&month=${dcalMonth}`);
-    dcalData = (data.results || []).map(parseNotionDiary);
+    dcalData = mergeJustSaved((data.results || []).map(parseNotionDiary), x => (x.date || '').slice(0, 7) === dcalYear + '-' + pad(dcalMonth));
     renderDiaryCalendar();
   } catch (e) {
     container.innerHTML = `<div class="no-data">読み込み失敗<br><small>${esc(e.message)}</small></div>`;
