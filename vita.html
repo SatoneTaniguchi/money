@@ -13,6 +13,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+/* 日付の入力欄が枠から飛び出さないようにする（iPhoneは日付欄が幅を持ちすぎるため） */
+input[type=date], input[type=month], input[type=time], input[type=datetime-local] { box-sizing:border-box; max-width:100%; min-width:0; -webkit-appearance:none; appearance:none; display:block; line-height:1.3; min-height:2.4em; }
+input[type=date]::-webkit-date-and-time-value, input[type=month]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value { text-align:left; min-width:0; }
+
   :root{
     --bg:#ffffff; --surface:#ffffff; --tint:#eef7fc;
     --line:rgba(60,130,180,.13); --line2:rgba(60,130,180,.22);
