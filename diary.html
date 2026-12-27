@@ -958,8 +958,12 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     </div>
     <div class="divider"></div>
     <div class="section">
-      <div class="section-title">🗂️ ウィークリーレビュー</div>
+      <div class="section-title">🗂️ ふりかえり（Notionの Review / Next に入ります）</div>
       <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="form-label">どっちに書く？</label>
+          <select class="form-textarea" id="reviewKind" style="min-height:0;height:44px"><option value="weekly">今週のレビュー（週のまとめ）</option><option value="month">今月のレビュー（月のまとめ）</option></select>
+        </div>
         <div>
           <label class="form-label">今週の総括・成長実感</label>
           <textarea class="form-textarea" id="weeklyReview" placeholder="今週どんな週だった？気づいたことや成長は？"></textarea>
@@ -968,7 +972,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
           <label class="form-label">やめること（Not-To-Do）</label>
           <textarea class="form-textarea" id="weeklyStop" placeholder="来週はこれをやめてみよう…" style="min-height:64px"></textarea>
         </div>
-        <button class="submit-btn" onclick="saveWeeklyReview()">保存する（週のまとめに入ります）</button>
+        <button class="submit-btn" onclick="saveWeeklyReview()">保存する（Notionに入ります）</button>
       </div>
     </div>
   </div>
@@ -2693,7 +2697,7 @@ async function saveWeeklyReview() {
   const stop    = document.getElementById('weeklyStop').value.trim();
   if (!summary && !stop) { showToast('内容を入力してください', 'err'); return; }
   try {
-    await workerFetch('/lifelog/weekly-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: todayStr(), summary, stop }) });
+    await workerFetch('/lifelog/weekly-note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: todayStr(), summary, stop, kind: document.getElementById('reviewKind').value }) });
     document.getElementById('weeklyReview').value = '';
     document.getElementById('weeklyStop').value   = '';
     showToast('ウィークリーレビューを保存しました ✦', 'ok');

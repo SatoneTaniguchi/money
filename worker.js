@@ -1395,22 +1395,42 @@ async function diaryFetch(request, env, url) {
         }
       }
 
-      // ── 週のふりかえりを保存 POST /lifelog/weekly-note {date, summary, stop}（その週のまとめの「一言」に追記）──
+      // ── 週・月のふりかえりを保存 POST /lifelog/weekly-note {date, summary, stop, kind:"weekly"|"month"} ──
+      // Notionのテンプレート（log-2026-00）にある「Review」「Next」の枠に追記する。枠が無いページ（APIで作った空の週ページなど）には、同じ形の枠を末尾に足す。
       if (path === "/lifelog/weekly-note" && request.method === "POST") {
-        const { date, summary, stop } = await request.json();
+        const { date, summary, stop, kind } = await request.json();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || (!summary && !stop)) return cors(JSON.stringify({ error: "date と内容が必要です" }), 400);
+        const relKey = kind === "month" ? "(c) LIFELOG_Month" : "(c) LIFELOG_Weekly";
         const rel = await lifelogRelations(NOTION_DIARY_KEY, date);
-        const weekId = rel["(c) LIFELOG_Weekly"] && rel["(c) LIFELOG_Weekly"].relation[0] && rel["(c) LIFELOG_Weekly"].relation[0].id;
-        if (!weekId) return cors(JSON.stringify({ error: "その週のまとめページが見つかりません" }), 500);
+        const pageId = rel[relKey] && rel[relKey].relation[0] && rel[relKey].relation[0].id;
+        if (!pageId) return cors(JSON.stringify({ error: "そのページが見つかりません" }), 500);
         const hdr = { "Authorization": `Bearer ${NOTION_DIARY_KEY}`, "Notion-Version": "2022-06-28", "Content-Type": "application/json" };
-        const pg = await (await fetch(`https://api.notion.com/v1/pages/${weekId}`, { headers: hdr })).json();
-        const old = (((pg.properties || {})["一言"] || {}).rich_text || []).map(t => t.plain_text).join("");
-        const add = [summary ? `【総括】${summary}` : "", stop ? `【やめること】${stop}` : ""].filter(Boolean).join("\n");
-        const next = (old ? old + "\n" : "") + add;
-        const parts = []; for (let i = 0; i < next.length; i += 1900) parts.push(next.slice(i, i + 1900));
-        const r = await fetch(`https://api.notion.com/v1/pages/${weekId}`, { method: "PATCH", headers: hdr,
-          body: JSON.stringify({ properties: { "一言": { rich_text: parts.map(c => ({ text: { content: c } })) } } }) });
-        if (!r.ok) return cors(JSON.stringify({ error: "保存に失敗しました" }), 500);
+        const kids = async (id) => { const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=100`, { headers: hdr }); const d = await r.json(); return d.results || []; };
+        const plain = (b) => ((b[b.type] || {}).rich_text || []).map(t => t.plain_text).join("").trim().toLowerCase();
+        const found = {};   // "review" / "next" → 枠（callout）のID
+        const scan = async (id, depth) => {
+          const list = await kids(id);
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (b.type === "heading_3" && (plain(b) === "review" || plain(b) === "next") && list[i + 1] && list[i + 1].type === "callout" && !found[plain(b)]) found[plain(b)] = list[i + 1].id;
+            else if (depth < 3 && b.has_children && ["toggle", "column_list", "column"].includes(b.type)) await scan(b.id, depth + 1);
+          }
+        };
+        await scan(pageId, 0);
+        const day = date.slice(5).replace("-", "/");
+        const para = (text) => ({ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: String(text).slice(0, 1900) } }] } });
+        const items = [["review", "Review", summary ? `${day} ${summary}` : ""], ["next", "Next", stop ? `${day} やめること：${stop}` : ""]];
+        for (const [key, label, text] of items) {
+          if (!text) continue;
+          if (found[key]) {
+            await fetch(`https://api.notion.com/v1/blocks/${found[key]}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: [para(text)] }) });
+          } else {
+            await fetch(`https://api.notion.com/v1/blocks/${pageId}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: [
+              { object: "block", type: "heading_3", heading_3: { rich_text: [{ type: "text", text: { content: label } }], color: "blue" } },
+              { object: "block", type: "callout", callout: { icon: { type: "emoji", emoji: "💭" }, rich_text: [{ type: "text", text: { content: String(text).slice(0, 1900) } }] } },
+            ] }) });
+          }
+        }
         return cors(JSON.stringify({ ok: true }));
       }
 
