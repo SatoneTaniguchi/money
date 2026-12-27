@@ -31,6 +31,13 @@
   .store.ph{color:var(--sub);font-weight:500}
   .meta{font-size:11.5px;color:var(--sub);margin-top:2px}
   .amt{font-weight:700;font-size:17px;white-space:nowrap}
+  .amtw{display:flex;align-items:center;gap:6px}
+  .sbtn{border:1px solid var(--line);background:#fff;border-radius:99px;width:26px;height:26px;font-size:12px;line-height:1;padding:0;cursor:pointer}
+  .spanel{margin-top:8px;border:1px dashed var(--line);border-radius:12px;padding:8px;background:var(--brand-xl)}
+  .spanel input{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;font-size:13px;background:#fff;color:var(--ink);box-sizing:border-box}
+  .spanel .hits{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .spanel .hit{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 11px;font-size:12.5px;color:var(--navy);cursor:pointer}
+  .spanel .none{font-size:12px;color:var(--sub);margin-top:6px}
   .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
   .tag{font-size:10.5px;border-radius:99px;padding:2px 8px;background:var(--brand-xl);color:var(--navy)}
   .tag.ai{background:#e8e6fb;color:#4b46a8} .tag.rule{background:#d9f3ea;color:#177a5c}
@@ -152,7 +159,8 @@ function card(r){
     : '';
   return '<div class="card" id="c' + id + '">' +
     '<div class="top"><div><div class="store' + (ph ? ' ph' : '') + '">' + esc(ph ? '(店名はまだ届いていません)' : r.store) + '</div>' +
-    '<div class="meta">' + esc(r.date) + '</div></div><div class="amt">' + yen(r.amount) + '</div></div>' +
+    '<div class="meta">' + esc(r.date) + '</div></div><div class="amtw"><button class="sbtn" title="検索してカテゴリーを選ぶ" onclick="toggleSearch(\'' + id + '\')">🔍</button><div class="amt">' + yen(r.amount) + '</div></div></div>' +
+    '<div class="spanel" id="sp' + id + '" style="display:none"><input id="sq' + id + '" placeholder="例：おみやげ・ランチ・タクシー" oninput="runSearch(\'' + id + '\')" autocomplete="off"><div class="hits" id="sh' + id + '"></div></div>' +
     '<div class="tags">' + tags.join('') + '</div>' +
     (r.basis ? '<div class="basis">' + esc(r.basis) + '</div>' : '') +
     dupBlock +
@@ -164,6 +172,86 @@ function card(r){
     '</div>' +
     '<div class="act"><button onclick="reject(\'' + id + '\')">却下</button><button class="ok" onclick="confirmOne(\'' + id + '\')">確定</button></div>' +
     '</div>';
+}
+
+/* ===== 検索でカテゴリーを選ぶ（言葉から近い分類を出す。端末には何も保存しない） ===== */
+const KW = [
+  ['おみやげ お土産 土産 手土産 みやげ ギフト 贈り物 お返し 差し入れ', '交際・エンタメ', 'プレゼント'],
+  ['おみやげ お土産 土産 お菓子 スイーツ ケーキ ジュース', '食費', 'お菓子・飲み物'],
+  ['ランチ ディナー 夕食 昼食 レストラン 居酒屋 ラーメン 焼肉 寿司 定食 食堂 フードコート', '食費', '外食'],
+  ['飲み会 打ち上げ 歓迎会 忘年会 新年会 宴会 みんなで', '交際・エンタメ', '食事・飲み会'],
+  ['カフェ コーヒー スタバ 喫茶 ドトール タリーズ', '食費', 'カフェ'],
+  ['スーパー 食材 野菜 肉 魚 まとめ買い 業務スーパー', '食費', 'スーパー'],
+  ['コンビニ セブン ローソン ファミマ ファミリーマート ミニストップ', '食費', 'コンビニ'],
+  ['テイクアウト デリバリー 出前 ウーバー マック ピザ お弁当', '食費', 'テイクアウト'],
+  ['電車 バス 地下鉄 suica スイカ 交通費 定期 通勤', '交通', '電車・バス'],
+  ['タクシー ハイヤー', '交通', 'タクシー'],
+  ['新幹線 飛行機 空港 航空 jal ana 特急 高速バス', '交通', '新幹線・飛行機'],
+  ['ガソリン 駐車場 高速道路 etc 洗車 車検', '交通', 'クルマ'],
+  ['旅行 帰省 ホテル 宿 旅館 観光 ツアー 宿泊', '特別費', '旅行・帰省'],
+  ['家電 家具 冷蔵庫 洗濯機 テレビ ソファ ベッド ニトリ イケア', '特別費', '家電・家具'],
+  ['結婚式 ご祝儀 香典 お祝い 葬式 出産祝い 冠婚葬祭', '特別費', '冠婚葬祭'],
+  ['引っ越し 手続き 住民票 証明書 役所', '特別費', '引っ越し・手続き'],
+  ['病院 クリニック 歯医者 診察 診療 検診 整骨院', '医療・保険', '病院・歯医者'],
+  ['薬 ドラッグストア マツキヨ ウエルシア ツルハ ココカラ', '医療・保険', '薬・ドラッグストア'],
+  ['洗剤 ティッシュ トイレットペーパー 消耗品 電池 ゴミ袋', '日用雑貨', '消耗品'],
+  ['雑貨 収納 キッチン 食器 タオル 無印', '日用雑貨', '生活雑貨'],
+  ['シャンプー 歯磨き 石鹸 ボディソープ 生理用品 日用品', '日用雑貨', '日用ケア用品'],
+  ['100均 百均 ダイソー セリア キャンドゥ', '日用雑貨', '100円ショップ'],
+  ['美容院 ヘアサロン カット カラー ネイル まつげ まつ毛 エステ マッサージ', '美容', '美容院・サロン'],
+  ['化粧水 乳液 美容液 スキンケア パック 日焼け止め', '美容', 'スキンケア'],
+  ['コスメ 口紅 リップ ファンデ アイシャドウ チーク メイク 化粧品', '美容', 'コスメ'],
+  ['サプリ ビタミン プロテイン', '美容', 'サプリ'],
+  ['服 トップス ワンピース パンツ スカート ユニクロ gu ジャケット コート', '衣服', '服'],
+  ['靴 スニーカー バッグ 鞄 財布', '衣服', '靴・バッグ'],
+  ['下着 靴下 ブラ ショーツ タイツ', '衣服', '下着・靴下'],
+  ['アクセサリー ピアス ネックレス 指輪 時計', '衣服', 'アクセサリー'],
+  ['遊び レジャー カラオケ ボウリング 遊園地 ディズニー ライブ ジム', '交際・エンタメ', '遊び・レジャー'],
+  ['映画 チケット 舞台 コンサート 展覧会', '交際・エンタメ', 'チケット・映画'],
+  ['ゲーム 趣味 課金 ガチャ', '交際・エンタメ', '趣味・ゲーム'],
+  ['本 マンガ 漫画 雑誌 書籍 kindle', '交際・エンタメ', '本・マンガ'],
+  ['プレゼント 誕生日 ギフト', '交際・エンタメ', 'プレゼント'],
+  ['講座 レッスン 習い事 セミナー スクール 勉強', '自己投資', '勉強・講座'],
+  ['資格 参考書 テキスト 検定', '自己投資', '資格・本'],
+  ['家賃 管理費', '固定費', '家賃'],
+  ['電気 電気代', '固定費', '電気代'], ['ガス ガス代', '固定費', 'ガス代'], ['水道', '固定費', '水道費'],
+  ['携帯 スマホ 通信 wifi ネット回線 光回線', '固定費', '通信費'],
+  ['保険 保険料', '固定費', '保険料'], ['年会費 手数料 振込手数料 atm', '固定費', '手数料・年会費'],
+  ['netflix アマプラ spotify youtube 動画 音楽 サブスク', 'サブスク', '動画・音楽'],
+  ['chatgpt icloud アプリ ツール クラウド', 'サブスク', 'ツール・アプリ'],
+  ['立て替え 立替', '立て替え', '友人への立替'],
+  ['貯金 積立 貯蓄', '貯金', '貯金']
+];
+function norm(t){ return String(t || '').toLowerCase().replace(/[ァ-ン]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s+/g, ''); }
+function searchCats(q){
+  q = norm(q); if (!q) return [];
+  const have = {}; (OPT.categories || []).forEach(c => { have[c.name] = new Set((OPT.subcats && OPT.subcats[c.name]) || []); });
+  const sc = new Map(); const add = (cat, sub, p) => { if (!have[cat]) return; if (sub && !have[cat].has(sub)) sub = ''; const k = cat + '\u0001' + sub; sc.set(k, Math.max(sc.get(k) || 0, p)); };
+  KW.forEach(([words, cat, sub]) => words.split(' ').forEach(w => { const nw = norm(w); if (!nw) return;
+    if (nw === q) add(cat, sub, 100); else if (nw.includes(q) || q.includes(nw)) add(cat, sub, 60 + Math.min(nw.length, q.length)); }));
+  Object.keys(have).forEach(cat => {
+    if (norm(cat).includes(q)) add(cat, '', 80);
+    have[cat].forEach(sub => { const ns = norm(sub); if (ns.includes(q) || q.includes(ns)) add(cat, sub, 90); });
+  });
+  return [...sc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k.split('\u0001'));
+}
+function toggleSearch(id){
+  const p = document.getElementById('sp' + id); const on = p.style.display === 'none';
+  p.style.display = on ? 'block' : 'none';
+  if (on) { const i = document.getElementById('sq' + id); i.focus(); }
+}
+function runSearch(id){
+  const q = document.getElementById('sq' + id).value; const box = document.getElementById('sh' + id);
+  if (!q.trim()) { box.innerHTML = ''; return; }
+  const hits = searchCats(q);
+  box.innerHTML = hits.length ? hits.map(h => '<button class="hit" onclick="pickCat(\'' + id + '\',\'' + esc(h[0]).replace(/\'/g, '') + '\',\'' + esc(h[1]).replace(/\'/g, '') + '\')">' + esc(h[0]) + (h[1] ? ' › ' + esc(h[1]) : '') + '</button>').join('')
+    : '<div class="none">近い分類が見つかりません。別の言葉を試してください</div>';
+}
+function pickCat(id, cat, sub){
+  const c = document.getElementById('cat' + id); c.value = cat;
+  document.getElementById('sub' + id).innerHTML = subOptions(cat, sub);
+  document.getElementById('sp' + id).style.display = 'none';
+  toast(cat + (sub ? ' › ' + sub : '') + ' を選びました');
 }
 
 function onCat(id){
