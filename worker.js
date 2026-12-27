@@ -1554,7 +1554,7 @@ async function diaryFetch(request, env, url, ctx) {
         const pos = v => (v !== null && v > 0 ? v : null);
         if (fat !== null && fat <= 0) fat = null;
         const vals = { steps: pos(num(p.steps)), sleep: pos(num(p.sleep)), weight: pos(num(p.weight)), energy: pos(num(p.energy)), fat, hr: pos(num(p.hr)), period: per };
-          if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・体脂肪率・心拍数・月経のどれかを入れてください" }), 400);
+          if (Object.values(vals).every(v => v === null)) return cors(JSON.stringify({ error: "歩数・睡眠・体重・体脂肪率・心拍数・月経のどれかを入れてください（0や空は無視します）", 届いた中身: Object.fromEntries(Object.entries(p).filter(([k]) => ["date","steps","sleep","weight","fat","hr","period","energy"].includes(k)).map(([k, v]) => [k, typeof v === "object" ? "（" + (Array.isArray(v) ? "リスト" : "辞書") + "）" : String(v).slice(0, 40)])), 届いたキー: Object.keys(p) }), 400);
           const ex = await notionPost(`https://api.notion.com/v1/databases/${DB}/query`, KEY, {
             filter: { and: [{ property: "種類", select: { equals: "ヘルスケア" } }, { property: "日付", date: { equals: date } }] }, page_size: 1 });
           let cur = {}; const old = ex.results[0];
