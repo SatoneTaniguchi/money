@@ -1031,7 +1031,11 @@ async function llFindOrCreate(key, dbId, titleProp, name, dateProp, start, end, 
   const props = { [titleProp]: { title: [{ text: { content: name } }] },
                   [dateProp]: { date: end && end !== start ? { start, end } : { start } } };
   Object.assign(props, rel || {});
-  const c = await notionPost("https://api.notion.com/v1/pages", key, { parent: { database_id: dbId }, properties: props });
+  // 無ければ作る。本文には、テンプレートと同じ Review / Next の枠を入れておく
+  const h3 = (t) => ({ object: "block", type: "heading_3", heading_3: { rich_text: [{ type: "text", text: { content: t } }], color: "blue" } });
+  const box = () => ({ object: "block", type: "callout", callout: { icon: { type: "emoji", emoji: "💭" }, rich_text: [] } });
+  const c = await notionPost("https://api.notion.com/v1/pages", key, { parent: { database_id: dbId }, properties: props,
+    children: [h3("Review"), box(), h3("Next"), box()] });
   return c.id;
 }
 async function llEnsureRel(key, pageId, prop, targetId) {
