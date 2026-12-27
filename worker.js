@@ -1308,6 +1308,8 @@ async function diaryFetch(request, env, url, ctx) {
 
         const pageBody = { parent: { database_id: NOTION_DIARY_DB }, properties };
 
+        const extraIds = Array.isArray(payload.extraFileIds) ? payload.extraFileIds.filter(x => typeof x === "string").slice(0, 30) : [];
+        const imgBlock = (id) => ({ object: "block", type: "image", image: { type: "file_upload", file_upload: { id } } });
         if (body) {
           pageBody.children = [{
             object: "block",
@@ -1318,6 +1320,7 @@ async function diaryFetch(request, env, url, ctx) {
           }];
         }
 
+        if (extraIds.length) pageBody.children = (pageBody.children || []).concat(extraIds.map(imgBlock));
         const res = await notionPost(
           "https://api.notion.com/v1/pages",
           NOTION_DIARY_KEY,
@@ -1381,6 +1384,10 @@ async function diaryFetch(request, env, url, ctx) {
             const chunks = text.split(/\n{2,}|\n/).filter(Boolean).slice(0, 90).map(t => ({ object: "block", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: t.slice(0, 1900) } }] } }));
             await fetch(`https://api.notion.com/v1/blocks/${id}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: chunks }) });
           }
+        }
+        if (Array.isArray(p.addFileIds) && p.addFileIds.length) {
+          const kids = p.addFileIds.filter(x => typeof x === "string").slice(0, 30).map(fid => ({ object: "block", type: "image", image: { type: "file_upload", file_upload: { id: fid } } }));
+          await fetch(`https://api.notion.com/v1/blocks/${id}/children`, { method: "PATCH", headers: hdr, body: JSON.stringify({ children: kids }) });
         }
         return cors(JSON.stringify(d1));
       }
@@ -1612,7 +1619,8 @@ async function diaryFetch(request, env, url, ctx) {
         const ld = await lr.json();
         if (!lr.ok) return cors(JSON.stringify({ error: ld.message || "読み込めません" }), lr.status);
         const text = (ld.results || []).filter(b => b.type === "paragraph").map(b => (b.paragraph.rich_text || []).map(t => t.plain_text).join("")).join("\n");
-        return cors(JSON.stringify({ id: bodyMatch[1], body: text }));
+        const photos = (ld.results || []).filter(b => b.type === "image").map(b => (b.image.file && b.image.file.url) || (b.image.external && b.image.external.url) || "").filter(Boolean);
+        return cors(JSON.stringify({ id: bodyMatch[1], body: text, photos }));
       }
 
       // ── 6. 日記削除 DELETE /diary/:id ─────────────────────────────────────

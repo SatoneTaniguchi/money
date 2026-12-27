@@ -1121,6 +1121,10 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
         <button class="diary-photo-btn" id="logPhotoRemoveBtn" style="display:none;color:var(--accent3);border-color:rgba(244,160,180,.3)" onclick="removeLogPhoto()">削除</button>
       </div>
       <input type="file" id="logPhotoInput" accept="image/*" style="display:none" onchange="handleLogPhotoSelect(event)">
+      <div class="section-title" style="margin-top:14px">🖼️ 追加の写真（何枚でも・日記の本文に並びます）</div>
+      <div id="logExtraThumbs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
+      <button class="diary-photo-btn" onclick="document.getElementById('logExtraInput').click()">＋ 写真を追加</button>
+      <input type="file" id="logExtraInput" accept="image/*" multiple style="display:none" onchange="handleLogExtraSelect(event)">
     </div>
 
     <!-- Save button -->
@@ -1926,6 +1930,16 @@ function handleLogPhotoSelect(e) {
   e.target.value = '';
 }
 
+let logExtraPhotos = [];   // 追加の写真（メモリだけ）
+function paintLogExtra() {
+  const box = document.getElementById('logExtraThumbs'); if (!box) return;
+  box.innerHTML = logExtraPhotos.map((x, i) => `<div style="position:relative"><img src="${x.url}" style="width:64px;height:64px;object-fit:cover;border-radius:10px;display:block"><button onclick="removeLogExtra(${i})" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:none;background:#f4a0b4;color:#fff;font-size:12px;line-height:20px;padding:0">×</button></div>`).join('');
+}
+function handleLogExtraSelect(e) {
+  for (const f of [...e.target.files]) logExtraPhotos.push({ file: f, url: URL.createObjectURL(f) });
+  e.target.value = ''; paintLogExtra();
+}
+function removeLogExtra(i) { logExtraPhotos.splice(i, 1); paintLogExtra(); }
 function removeLogPhoto() {
   logPendingPhoto = null;
   const thumb = document.getElementById('logPhotoThumb');
@@ -1959,6 +1973,7 @@ async function saveLogEntry() {
 
   // 待たせない: 入力を控えて画面はすぐ空にし、写真のアップロードと保存は裏で進める。失敗したら入力を戻す。
   const photo = logPendingPhoto;
+  const extras = logExtraPhotos.slice();
   const snap = { date, title, mood, comfort, energy, tags, good1, good2, good3, learning, nextAction, body };
   resetLogEntryForm();
   showToast('保存しています…（そのまま他の操作をして大丈夫です）', 'ok');
@@ -1966,7 +1981,9 @@ async function saveLogEntry() {
     try {
       let fileId = null;
       if (photo) fileId = await uploadFileToNotion(photo.file, 'diary');
-      const payload = { date, title, mood: mood ? Number(mood) : undefined, comfort, energy, tags, good1, good2, good3, learning, nextAction, body, fileId };
+      const extraFileIds = [];
+      for (const x of extras) extraFileIds.push(await uploadFileToNotion(x.file, 'diary'));
+      const payload = { date, title, mood: mood ? Number(mood) : undefined, comfort, energy, tags, good1, good2, good3, learning, nextAction, body, fileId, extraFileIds };
       const saved = await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       showToast('ライフログDBに保存しました ✦', 'ok');
       // Notionの一覧に出るまで少しかかることがあるので、いま作った日記は画面にそのまま載せておく（端末には保存しない）
@@ -2002,6 +2019,7 @@ function resetLogEntryForm() {
     document.getElementById(id).value = '';
   });
   removeLogPhoto();
+  logExtraPhotos = []; paintLogExtra();
 }
 
 // ─── Diary list ───────────────────────────────────────────────────────────────
@@ -2444,7 +2462,7 @@ function dmDetailHtml(d) {
     + `<div class="chip-row" style="margin-top:6px">${(d.habits || []).map(x => `<span class="chip${x.on ? ' on' : ''}">${x.on ? '✓ ' : ''}${esc(x.n)}</span>`).join('')}</div>`
     + (d.learning ? `<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px"><div class="detail-label">💡 学び</div><div class="detail-text">${esc(d.learning)}</div></div>` : '')
     + (d.nextAction ? `<div style="margin-top:10px"><div class="detail-label">🎯 Next Action</div><div class="detail-text">${esc(d.nextAction)}</div></div>` : '')
-    + `<div class="detail-label" style="margin-top:12px">📝 本文</div><div class="detail-text" id="dm-bodytxt" style="white-space:pre-wrap"><span style="color:var(--text3)">読み込み中…</span></div>`
+    + `<div class="detail-label" style="margin-top:12px">📝 本文</div><div class="detail-text" id="dm-bodytxt" style="white-space:pre-wrap"><span style="color:var(--text3)">読み込み中…</span></div><div id="dm-photos" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>`
     + `<div class="day-extra" id="ex-modal" data-date="${esc((d.date || '').slice(0, 10))}"><div class="ex-load">その日のつぶやき・お金を読み込み中…</div></div>`;
 }
 let dmCur = null;   // 開いている日記
@@ -2486,6 +2504,8 @@ function dmRenderView() {
     d._body = j.body || ''; d._bodyOk = true;
     const el = document.getElementById('dm-bodytxt');
     if (el && dmCur === d) el.innerHTML = d._body ? esc(d._body) : '<span style="color:var(--text3)">（本文はありません）</span>';
+    const ph = document.getElementById('dm-photos');
+    if (ph && dmCur === d) ph.innerHTML = (j.photos || []).map(u => `<img src="${esc(u)}" loading="lazy" onclick="window.open(this.src)" style="width:calc(50% - 3px);border-radius:12px;object-fit:cover;display:block">`).join('');
   }).catch(() => { const el = document.getElementById('dm-bodytxt'); if (el) el.innerHTML = '<span style="color:var(--text3)">本文を読み込めませんでした</span>'; });
 }
 let dmEditState = null;
@@ -2504,6 +2524,7 @@ function dmEdit() {
     + `<label>✦ 良かったこと③</label><textarea id="dmG3">${esc(d.good3 || '')}</textarea>`
     + `<label>💡 学び</label><textarea id="dmL">${esc(d.learning || '')}</textarea>`
     + `<label>🎯 Next Action</label><input type="text" id="dmNA" value="${esc(d.nextAction || '')}">`
+    + `<label>🖼️ 写真を追加（保存すると本文の下に並びます）</label><div class="dm-row"><button class="dm-btn" onclick="document.getElementById('dmExtra').click()">＋ 写真を追加</button><span id="dmExtraN" style="font-size:11px;color:var(--text3)"></span></div><input type="file" id="dmExtra" accept="image/*" multiple style="display:none" onchange="dmExtraPick(this)">`
     + `<label>📝 本文</label><textarea id="dmBody" rows="5" placeholder="読み込み中…" ${d._bodyOk ? '' : 'disabled'}>${esc(d._body || '')}</textarea>`
     + (d._new ? `<label>今日の気分</label><select id="dmMood"><option value="">（なし）</option>${[1,2,3,4,5].map(n => `<option value="${n}">${'★'.repeat(n)} ${n}</option>`).join('')}</select>` : '')
     + `<div class="dm-row"><div><label>快適度</label>${sel('dmC', d.comfort)}</div><div><label>エネルギー</label>${sel('dmE', d.energy)}</div></div>`
@@ -2513,6 +2534,7 @@ function dmEdit() {
   if (d._new) return;
   if (!d._bodyOk) workerFetch('/diary/' + d.id).then(j => { d._body = j.body || ''; d._bodyOk = true; const t = document.getElementById('dmBody'); if (t) { t.disabled = false; t.placeholder = ''; if (!t.value) t.value = d._body; } }).catch(() => { const t = document.getElementById('dmBody'); if (t) t.placeholder = '本文を読み込めなかったので、本文は変えられません'; });
 }
+function dmExtraPick(el) { dmEditState.extra = (dmEditState.extra || []).concat([...el.files]); el.value = ''; const n = document.getElementById('dmExtraN'); if (n) n.textContent = dmEditState.extra.length + '枚えらんでいます'; }
 function dmNew() {
   const now = new Date(Date.now() + 9 * 3600000);
   dmCur = { id: null, _new: true, title: '', date: now.toISOString().slice(0, 10), genres: [], _bodyOk: true, _body: '' };
@@ -2561,6 +2583,7 @@ async function dmSave() {
       const mv = document.getElementById('dmMood').value; if (mv) payload.mood = Number(mv);
       payload.body = document.getElementById('dmBody').value.trim();
       if (st.file) payload.fileId = await uploadFileToNotion(st.file, 'diary');
+      payload.extraFileIds = []; for (const f of (st.extra || [])) payload.extraFileIds.push(await uploadFileToNotion(f, 'diary'));
       await workerFetch('/diary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       dmEditState = null; dmCur = null;
       closeDiaryModal();
@@ -2572,6 +2595,7 @@ async function dmSave() {
     if (d._bodyOk && !bodyEl.disabled && bodyEl.value !== (d._body || '')) payload.body = bodyEl.value;
     if (st.file) payload.fileId = await uploadFileToNotion(st.file, 'diary');
     else if (st.clear) payload.clearPhoto = true;
+    if ((st.extra || []).length) { payload.addFileIds = []; for (const f of st.extra) payload.addFileIds.push(await uploadFileToNotion(f, 'diary')); }
     const res = await workerFetch('/diary/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     const nd = parseNotionDiary(res);
     if (payload.body !== undefined) { nd._body = payload.body; nd._bodyOk = true; } else { nd._body = d._body; nd._bodyOk = d._bodyOk; }
