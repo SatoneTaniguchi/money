@@ -1706,6 +1706,7 @@ SOURCES.rakutenpay_push = { family: "rakuten", method: "楽天カード", stage:
 SOURCES.rakutenpay_mail = { family: "rakuten", method: "楽天カード", stage: 0, from: "Gmail", pay: "楽天ペイ" };
 SOURCES.paypay_mail = { family: null, method: "PayPay", stage: 0, from: "Gmail" };   // PayPayの送金受取りメール（Gmail取込。受け取りのみ）
 SOURCES.paypay_push = { family: null, method: "PayPay", stage: 0, from: "通知" };
+SOURCES.suica_push = { family: null, method: "Suica", stage: 0, from: "通知", noAcct: true };   // Suicaアプリ（Wallet）の利用通知。乗車1回ごとに交通費として記録する
 SOURCES.wallet_suica = { family: null, method: "Suica", stage: 0, from: "通知", ignore: true };   // Suicaは「チャージ」で数える方式。使った分は記録しない
 SOURCES.bank_in = { family: null, method: null, stage: 0, from: "銀行", bank: true };
 SOURCES.bank_out = { family: null, method: null, stage: 0, from: "銀行", bank: true };
@@ -1849,7 +1850,9 @@ function classifyObs(src, o) {
   }
   if (src === "bank_in") return { kind: "収入" };
   if (src === "manual") return { kind: "要判定" };
+  if (src === "suica_push") return { kind: "支出" };
   if (meta?.family) {
+    if (/Suica|スイカ|モバイルSuica/i.test(text)) return { kind: "資金移動", sure: true, why: "Suicaへのチャージ（使った分を乗車の通知で数えるため、支出にしない）" };
     if (CHARGE_RE.test(text)) return { kind: "資金移動", sure: true, why: "楽天ペイ残高へのチャージ（使った分を数えるため支出にしない）" };
     if (INVEST_RE.test(text)) return { kind: "投資" };
     return { kind: "支出" };
@@ -1876,6 +1879,23 @@ async function inboxIngest(env, body) {
   if (!meta) return json({ ok: false, error: "source が不明です", sources: Object.keys(SOURCES) }, 400);
   // 通知の全文（text）だけが送られてきた場合は、ここで金額・店名・決済番号を取り出す（PayPay等の通知用）。
   // お得情報などの通知を取引と誤読しないよう、「決済／チャージが完了」と「金額：○○円」の両方がある通知だけを読む。それ以外は無視する。
+  if (src === "suica_push" && body.text && (body.amount == null || body.amount === "")) {
+    // Walletの通知：「My Suica / ¥150 (交通機関) / 京急川崎駅 → 鶴見市場駅 / 新しい残高は ¥1,100 です。」
+    const t0 = String(body.text).replace(/\u3000/g, " ");
+    if (/チャージ|入金|オートチャージ/.test(t0)) return json({ ok: true, action: "ignored", reason: "Suicaへのチャージ（乗車・利用の通知で数える）" });
+    const t = t0.replace(/新しい残高は.*$/s, "");
+    const ym = t.match(/[¥￥]\s*([\d,，]+)/);
+    if (!ym) return json({ ok: true, action: "ignored", reason: "金額が読み取れない通知のため無視" });
+    body.amount = ym[1];
+    const rt0 = t.match(/([^\s→➔>＞\n]+?)\s*[→➔＞>]\s*([^\s\n]+)/);
+    const strip = (x) => String(x).replace(/駅$/, "");
+    if (/交通機関/.test(t) && rt0) { body._ride = true; if (!body.store) body.store = `Suica ${strip(rt0[1])}→${strip(rt0[2])}`; }
+    else {
+      const mm = t.match(/[(（]([^)）]+)[)）]/);
+      if (!body.store) body.store = mm ? mm[1] : "Suica";
+    }
+    if (!body.raw) body.raw = t0.replace(/\s+/g, " ").slice(0, 200);
+  }
   if (body.text && (body.amount == null || body.amount === "")) {
     const t = String(body.text).replace(/\u3000/g, " ");
     // PayPayで人に送ったお金：相手側の「受け取り完了」通知が自分の端末にも届く。
@@ -1924,7 +1944,7 @@ async function inboxIngest(env, body) {
   const date = dateJST(body.at);
   const store = scrub(body.store, 100).trim();
   const raw = scrub(body.raw, 200);
-  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send, refund: !!body._refund, income: src === "paypay_mail" && body.dir === "in" };
+  const o = { store, raw, amount, date, method, src, id: body.id ? String(body.id).slice(0, 120) : null, send: !!body._send, ride: !!body._ride, refund: !!body._refund, income: src === "paypay_mail" && body.dir === "in" };
 
   // ① 同じ観測を2回取り込まない
   const minute = String(body.at || date).slice(0, 16);
@@ -1971,7 +1991,7 @@ async function inboxIngest(env, body) {
   if (meta.pay) basis = `楽天ペイ: ${basis}`;
   if (cls.kind === "資金移動" && cls.sure) { state = "対象外"; basis = cls.why + (raw ? ` / ${raw}` : ""); }
   else if (cands.length > 1) { state = "重複の疑い"; basis += ` / 同じ金額の候補が${cands.length}件あり、自動で結びつけていません`; }
-  else if (cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
+  else if (src !== "suica_push" && cls.kind !== "資金移動" && cls.kind !== "収入" && (await findLedgerTwin(env, o)).length) {
     const twins = await findLedgerTwin(env, o);
     state = "重複の疑い"; basis += ` / 家計簿に同日(前後1日)・同額の記録あり: ${twins.join("、")}（手入力などで登録済みなら却下）`;
   }
@@ -1994,6 +2014,10 @@ async function inboxIngest(env, body) {
     category = "交際・エンタメ"; sub = "食事・飲み会"; by = "ルール"; conf = "中"; state = "未確認";
     basis += " / PayPayで個人へ送金（相手側の受け取り完了通知）。友達が先に払った分を自分が払った＝自分の支出として数える（内容が違えば直す）";
   }
+  else if (o.ride) {
+    category = "交通"; sub = "電車・バス"; by = "ルール"; conf = "高"; state = "未確認";
+    basis += " / Suicaの乗車通知。交通費（電車・バス）として自動で記録";
+  }
   else if (cls.kind === "支出" && hasStore) {
     const rule = (await getRules(env))[normStore(store)];
     if (rule) { category = rule.cat; sub = rule.sub; by = "ルール"; conf = "高"; state = "未確認"; basis += ` / 過去${rule.n}回、同じカテゴリで確定`; }
@@ -2006,7 +2030,7 @@ async function inboxIngest(env, body) {
     [IB.state]: sel(state),
     [IB.kind]: sel(cls.kind),
     [IB.method]: sel(method),
-    [IB.acct]: rt(method),
+    [IB.acct]: rt(meta.noAcct ? "" : method),
     [IB.keys]: rt(`[${obsKey}]`),
     [IB.basis]: rt(basis),
     [IB.cat]: rt(category),
@@ -2031,6 +2055,12 @@ async function inboxIngest(env, body) {
         [IB.state]: sel("重複の疑い"), [IB.link]: rt(again.map((c) => c.id).join(",")) } });
       return json({ ok: true, action: "flagged", id: created.id, state: "重複の疑い" });
     }
+  }
+  if (o.ride && state === "未確認") {
+    try {
+      const r = await confirmCandidate(env, { id: created.id, memo: store });
+      return json({ ok: true, action: "recorded", id: created.id, state: "確定", tx: r.tx });
+    } catch (e) { /* 失敗したら確認待ちのまま残す */ }
   }
   return json({ ok: true, action: cands.length > 1 ? "flagged" : "created", id: created.id, state });
 }
