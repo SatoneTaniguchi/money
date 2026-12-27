@@ -1395,12 +1395,12 @@ async function diaryFetch(request, env, url) {
         }
       }
 
-      // ── 週・月のふりかえりを保存 POST /lifelog/weekly-note {date, summary, stop, kind:"weekly"|"month"} ──
+      // ── 週・月のふりかえりを保存 POST /lifelog/weekly-note {date, summary, stop, kind:"weekly"|"month"|"year"}（日記→週→月→年のリレーションで該当ページを特定） ──
       // Notionのテンプレート（log-2026-00）にある「Review」「Next」の枠に追記する。枠が無いページ（APIで作った空の週ページなど）には、同じ形の枠を末尾に足す。
       if (path === "/lifelog/weekly-note" && request.method === "POST") {
         const { date, summary, stop, kind } = await request.json();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || (!summary && !stop)) return cors(JSON.stringify({ error: "date と内容が必要です" }), 400);
-        const relKey = kind === "month" ? "(c) LIFELOG_Month" : "(c) LIFELOG_Weekly";
+        const relKey = kind === "year" ? "(c) LIFELOG_Year" : kind === "month" ? "(c) LIFELOG_Month" : "(c) LIFELOG_Weekly";
         const rel = await lifelogRelations(NOTION_DIARY_KEY, date);
         const pageId = rel[relKey] && rel[relKey].relation[0] && rel[relKey].relation[0].id;
         if (!pageId) return cors(JSON.stringify({ error: "そのページが見つかりません" }), 500);
