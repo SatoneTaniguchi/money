@@ -287,7 +287,7 @@ async function loadMoney(ds, my){
     el.innerHTML = '<div class="money-total"><span class="v tabular">' + yen(out) + '</span><span class="s">使った' + (inc ? '・収入 ' + yen(inc) : '') + '</span></div>'
       + list.map(t => {
           const k = kindOf(t.kind), cat = (t.category || '（カテゴリなし）') + (t.subcategory ? '・' + t.subcategory : '');
-          const note = [t.memo, t.account].filter(Boolean).join('　');
+          const note = [t.memo, /^給与明細 /.test(t.memo||'') && !(t.kind||'').includes('収入') ? '給与天引き' : t.account].filter(Boolean).join('　');
           return '<div class="tx"><div class="m"><div class="c">' + esc(cat) + '</div>' + (note ? '<div class="n">' + esc(note) + '</div>' : '')
             + '</div><div class="a tabular' + (k === 'income' ? ' in' : '') + '">' + (k === 'income' ? '+' : '') + yen(t.amount) + '</div></div>';
         }).join('') + budgetLine(s);
