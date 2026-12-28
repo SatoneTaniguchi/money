@@ -1918,15 +1918,35 @@ async function inboxPush(request, env, ctx) {
   const a = await sha256(request.headers.get("X-Inbox-Key") || ""), b = await sha256(String(env.INBOX_KEY));
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  if (diff !== 0) return json({ ok: false, error: "unauthorized" }, 401);
+  if (diff !== 0) {
+    ctx.waitUntil(logInbox(env, { result: "unauthorized（X-Inbox-Key が違う）" }));
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
 
-  const res = await inboxIngest(env, await request.json());
+  const body = await request.json().catch(() => null);
+  if (!body) {
+    ctx.waitUntil(logInbox(env, { result: "本文がJSONではない" }));
+    return json({ ok: false, error: "JSON が不正です" }, 400);
+  }
+  const seen = { source: String(body.source || ""), text: scrub(body.text || "", 120) };
+  const res = await inboxIngest(env, body);
   // 新しい明細が入ったら、登録した端末にすぐ知らせる（重複・資金移動は知らせない）
   const r = await res.clone().json().catch(() => ({}));
+  if (seen.source === "suica_push") ctx.waitUntil(logInbox(env, { ...seen, result: r.action || r.error || "不明", reason: r.reason }));
   if (["created", "flagged", "recorded"].includes(r.action) && r.state !== "対象外") {
     ctx.waitUntil(pushAll(env).catch((e) => console.log("push failed: " + e.message)));
   }
   return res;
+}
+
+// 届いた通知の控え（直近5件）。「届いていない」のか「届いて捨てた」のかを後から確かめる用
+async function logInbox(env, entry) {
+  try {
+    const log = (await pushPrefs(env)).inboxlog || [];
+    const at = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
+    if (entry.result.startsWith("unauthorized") && log[0]?.result === entry.result && log[0].at.slice(0, 16) === at.slice(0, 16)) return;
+    await pushPrefs(env, "inboxlog", [{ at, ...entry }, ...log].slice(0, 5));
+  } catch (e) { console.log("inbox log failed: " + e.message); }
 }
 
 // 受け取り処理の本体。ショートカット・Gmail取込（鍵つき窓口）と、AIの個別取り込み（/inbox/import）が同じ道を通る。
@@ -1941,7 +1961,7 @@ async function inboxIngest(env, body) {
     // Walletの通知：「My Suica / ¥150 (交通機関) / 京急川崎駅 → 鶴見市場駅 / 新しい残高は ¥1,100 です。」
     const t0 = String(body.text).replace(/\u3000/g, " ");
     if (/チャージ|入金|オートチャージ/.test(t0)) return json({ ok: true, action: "ignored", reason: "Suicaへのチャージ（乗車・利用の通知で数える）" });
-    const t = t0.replace(/(?:新しい)?残高は.*$/s, "");   // 残高は金額にしない（「移動中　残高は¥1,640」の通知は金額なしとして無視される）
+    const t = t0.replace(/(?:新しい)?残高は\s*[¥￥]?\s*[\d,，]+(?:\s*円)?(?:\s*です)?。?/g, "");   // 残高は金額にしない（「移動中　残高は¥1,640」の通知は金額なしとして無視される）
     const ym = t.match(/[¥￥]\s*([\d,，]+)/);
     if (!ym) return json({ ok: true, action: "ignored", reason: "金額が読み取れない通知のため無視" });
     body.amount = ym[1];
