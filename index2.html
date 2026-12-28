@@ -789,6 +789,20 @@ function takeHome(){
   });
   return found ? { net: s.income - deducted - direct, spent } : null;   // spent＝支出に数えている天引き
 }
+// 固定費の枠の分け方：大きく出すのは家賃（寮費）と光熱費だけ。税金・その他の固定費・積立は下に小さく出す。
+function fixedGroups(){
+  const s = state.summary; const g = {main:[], tax:[], other:[], invest:[]};
+  if(!s || !s.transactions) return g;
+  const kindOf = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf[c.name] = c.kind);
+  s.transactions.forEach(t=>{
+    const cls = classifyLocal(t.kind || kindOf[t.category] || "", t.category);
+    if(t.category==="税金" && (cls==="fixed" || cls==="variable")) g.tax.push(t);
+    else if(cls==="fixed") (/^(家賃|電気代|ガス代|水道費)$/.test(t.subcategory||"") ? g.main : g.other).push(t);
+  });
+  g.invest = payrollDeductions().investItems;
+  return g;
+}
+const sumOf = a => a.reduce((x,t)=>x+t.amount,0);
 function renderHero(){
   const s = state.summary;
   $("budget").innerHTML = yen(s.budget) + ' <span style="opacity:.55;font-size:11px">✎</span>';
@@ -822,10 +836,12 @@ function renderHero(){
     const row = (l,v,cls)=>'<div class="r'+(cls?" "+cls:"")+'"><span>'+l+'</span><b class="tabular">'+yen(v)+'</b></div>';
     inc.innerHTML = (th ? row("額面",s.income,"dim") : "") + (bonus>0 ? row("基本給",base) + row("賞与",bonus) + (other>0 ? row("その他",other) : "") : "");
     inc.style.display = inc.innerHTML ? "block" : "none";
-    const pd = payrollDeductions(), pdSum = pd.tax + pd.other;
+    const g = fixedGroups();
     let fh = "";
-    if(pdSum>0) fh += row("天引き",pdSum) + row("・税金",pd.tax,"dim") + (pd.other>0 ? row("・家賃等",pd.other,"dim") : "");
-    if(pd.invest>0) fh += row("積立",pd.invest,"dim");
+    if(g.tax.length) fh += row("税金等",sumOf(g.tax));
+    if(g.other.length) fh += row("その他",sumOf(g.other),"dim");
+    if(g.invest.length) fh += row("積立",sumOf(g.invest),"dim");
+    if(fh) fh += '<div class="dim" style="text-align:right">詳細 ›</div>';
     fix.innerHTML = fh; fix.style.display = fh ? "block" : "none";
   }
   if(s.income>0){
@@ -843,7 +859,7 @@ function renderHero(){
   $("s-income").textContent = yen(incShown);
   $("s-income").parentElement.querySelector(".l").textContent = th ? "手取り" : "収入";
   $("s-var").textContent = yen(s.variableExpense);
-  $("s-fix").textContent = yen(s.fixedExpense);
+  $("s-fix").textContent = yen(sumOf(fixedGroups().main));
   // 立て替えは「使った額」に数えないので、別の行で見えるようにする（友達に払った分−返ってきた分）
   {
     let out = 0, back = 0;
@@ -2705,13 +2721,25 @@ function openIncomeSheet(){
   $("incomeBody").innerHTML = h;
   $("incomeOverlay").style.display = "flex";
 }
+function openFixedSheet(){
+  if(!state.summary) return;
+  const g = fixedGroups();
+  $("incomeTitle").innerHTML = state.month + ' の固定費と税金 <button class="x" id="incomeClose">✕</button>';
+  $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display="none"; };
+  const line = t=>'<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(String(t.memo||"").replace(/^給与明細\s*\S*?\s/,"") || t.subcategory || t.category)+(accLabel(t)?' <small style="color:var(--mute)">→ '+escH(accLabel(t))+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>';
+  const h = [["家賃（寮費）・光熱費",g.main],["税金・社会保険",g.tax],["その他の固定費",g.other],["積立（支出に入れない）",g.invest]].map(([label,list])=>
+    '<div class="sub" style="margin-top:14px"><span><b>'+label+'</b></span><span class="tabular"><b>'+yen(sumOf(list))+'</b></span></div>'
+    + (list.length ? '<div class="txl">'+list.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(line).join("")+'</div>' : '')).join("");
+  $("incomeBody").innerHTML = h;
+  $("incomeOverlay").style.display = "flex";
+}
 $("incomeOverlay").onclick = (e)=>{ if(e.target.id==="incomeOverlay") $("incomeOverlay").style.display="none"; };
 $("incTotal").parentElement.style.cursor = "pointer";
 $("incTotal").parentElement.onclick = openIncomeSheet;
 $("s-income").closest(".stat").style.cursor = "pointer";
 $("s-income").closest(".stat").onclick = openIncomeSheet;
 $("s-fix").closest(".stat").style.cursor = "pointer";
-$("s-fix").closest(".stat").onclick = openIncomeSheet;
+$("s-fix").closest(".stat").onclick = openFixedSheet;
 $("budgetOverlay").onclick = ()=>{ $("budgetOverlay").style.display="none"; };
 $("budgetSubmit").onclick = submitBudget;
 $("budget").style.cursor = "pointer";
