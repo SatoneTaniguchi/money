@@ -105,6 +105,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 </style>
 <script src="auth.js"></script>
 <script src="fiscal.js"></script>
+<script src="cards.js?v=1"></script>
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
@@ -125,6 +126,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       <button class="chip" id="todayBtn" onclick="setDay(todayStr())">今日へ</button>
       <button class="chip" onclick="loadDay(true)">↻ 読み込み直す</button>
     </div>
+
+    <div class="card" id="cDue" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
 
     <div class="card" id="cPayslip" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
 
@@ -235,6 +238,42 @@ function go(name){
   cur = name;
 }
 
+// ---------- クレカの引き落としのお知らせ（7日前から。「支払い済み」を記録したら消える） ----------
+let dueSeq = 0;
+async function loadDue(){
+  const box = document.getElementById('cDue'), my = ++dueSeq;
+  try {
+    const [o, p] = await Promise.all([getJSON(MONEY_API + '/options'), getJSON(MONEY_API + '/prefs?t=' + Date.now())]);
+    if (!p.prefs) return;
+    const months = {};
+    const getMonth = m => months[m] || (months[m] = getJSON(MONEY_API + '/summary?month=' + m + '&t=' + Date.now()).then(d => d.transactions));
+    const rows = [];
+    for (const a of (o.accounts || []).filter(a => a.type === 'カード系列')){
+      const c = CARD_CYCLES.find(c => c.re.test(a.name));
+      if (!c) continue;
+      const pm = nextPayMonth(c), cy = cardCycle(c, pm);
+      const days = Math.round((Date.parse(cy.pay) - Date.parse(todayYmd())) / 86400000);
+      if (days > 7 || (p.prefs['cardbill:' + pm] || {})[a.name]) continue;
+      const total = (await cardItemsFrom(a.name, c, cy, getMonth)).reduce((s, t) => s + t.signed, 0);
+      if (total > 0) rows.push({ name: a.name, pm, pay: cy.pay, days, total });
+    }
+    if (my !== dueSeq) return;
+    rows.sort((a, b) => a.days - b.days);
+    box.style.display = rows.length ? '' : 'none';
+    box.innerHTML = '<h2>🔔 クレカの引き落とし</h2>' + rows.map((r, i) =>
+      '<div class="tx" data-due="' + i + '" role="button" tabindex="0" style="cursor:pointer"><div class="m"><div class="c">' + esc(r.name) + '</div><div class="n">'
+      + md(r.pay) + (r.days === 0 ? '（今日）' : '（あと' + r.days + '日）') + '</div></div><div class="a tabular">' + yen(r.total) + ' ›</div></div>').join('')
+      + '<div class="budget">金額は家計簿の合計です。確認して「支払い済み」を押すと消えます</div>';
+    box.querySelectorAll('[data-due]').forEach(el => el.onclick = () => {
+      const r = rows[el.dataset.due];
+      try { localStorage.setItem('kk2:openCard', JSON.stringify({ name: r.name, pm: r.pm, at: Date.now() })); } catch (e) {}
+      const f = document.querySelector('#pMoney iframe'), loaded = !!f.src;
+      go('money');
+      if (loaded) f.contentWindow.postMessage({ type: 'open-card' }, '*');
+    });
+  } catch (e) {}   // 読めないときは、お知らせを出さないだけ
+}
+
 // ---------- 1日の画面 ----------
 let day = todayStr();
 function setDay(ds){ day = ds; loadDay(false); }
@@ -264,6 +303,7 @@ async function loadDay(fresh){
   renderHead();
   const my = ++seq, ds = day;
   if (fresh){ cache.month = {}; cache.diaries = null; }
+  loadDue();
   ['mBody','tBody','yBody'].forEach(id => { const el = document.getElementById(id); el.className = 'loading'; el.textContent = '読み込み中…'; });
   document.getElementById('tCount').textContent = '';
   document.getElementById('mMonth').textContent = '';
