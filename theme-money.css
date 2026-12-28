@@ -122,3 +122,6 @@ input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(
 #overlay .cat-select-wrap{ min-height:0; padding-top:0; padding-bottom:0; }
 #overlay .hint{ margin:2px 0; font-size:10.5px; line-height:1.4; }
 #overlay #submitBtn{ padding:11px; margin:6px 0 10px; bottom:10px; }
+
+/* クレカの明細シートは外枠なし */
+#incomeBody:has(#cbPrev){ border:0 !important; }

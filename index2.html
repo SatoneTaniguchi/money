@@ -372,7 +372,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 </style>
 <script src="auth.js"></script>
 <link rel="stylesheet" href="theme.css">
-<link rel="stylesheet" href="theme-money.css?v=1228">
+<link rel="stylesheet" href="theme-money.css?v=1228b">
 <style>
 /* 黒カードをひとまわり小さく */
 .hero{padding:15px 18px !important;border-radius:20px !important}
@@ -1408,72 +1408,154 @@ async function renderAccountTab(c){
   const b = await fetchBalances(); draw(b);
 }
 
-// ---- クレカの支払い確認（月ごと。記録は AppPrefs ＝ Notion に保存） ----
-// キーは "cardpaid:YYYY-MM"、中身は { カード名: { amount: 支払った額, date: 記録した日 } }
-let cardPrefs = null, cardSaving = false;
-async function renderCardPaid(box){
-  const month = state.month, s = state.summary;
-  if(!s || s.month !== month) return;
-  if(!cardPrefs){
-    box.innerHTML = '<div class="hint">クレカの支払い記録を読み込み中…</div>';
-    try{
-      const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
-      if(!d.prefs) throw new Error(d.error || "prefs error");
-      cardPrefs = d.prefs;
-    }catch(e){ box.innerHTML = '<div class="hint">クレカの支払い記録を読み込めませんでした</div>'; return; }
-    if(!box.isConnected || state.month !== month) return;
+// ---- クレカの引き落とし確認（カードごとの締め日で集計） ----
+// close: 締め日（0＝月末）／lag: 締めの月の何か月後に払うか／pay: 支払日／shift: 休日なら翌営業日
+const CARD_CYCLES = [
+  { re:/楽天カード/,   close:0,  lag:1, pay:27, shift:true,  early:/楽天(市場|ペイ|トラベル)/ },   // 早締め分は25日締め
+  { re:/JQ|エポス/,    close:27, lag:1, pay:27, shift:true },
+  { re:/メルカード/,   close:0,  lag:1, pay:26, shift:false },
+  { re:/ビック|ビュー/, close:0,  lag:2, pay:4,  shift:true },
+];
+const ymd = d => d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0");
+const todayYmd = ()=>{ const t = new Date(); return ymd(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))); };
+const md = s => Number(s.slice(5,7))+"/"+Number(s.slice(8,10));
+// 支払月 "YYYY-MM" の引き落とし日と利用期間
+function cardCycle(c, payMonth){
+  const [y,m] = payMonth.split("-").map(Number);
+  const closeOf = (k, day)=> ymd(new Date(day ? Date.UTC(y, m-1-k, day) : Date.UTC(y, m-k, 0)));
+  const next = (k, day)=> ymd(new Date(Date.parse(closeOf(k, day)) + 86400000));
+  let d = new Date(Date.UTC(y, m-1, c.pay));
+  while(c.shift && kjIsOff(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate())) d = new Date(d.getTime() + 86400000);
+  const r = { pay: ymd(d), start: next(c.lag+1, c.close), end: closeOf(c.lag, c.close) };
+  if(c.early){ r.earlyStart = next(c.lag+1, 25); r.earlyEnd = closeOf(c.lag, 25); }
+  return r;
+}
+const addMonth = (ym, n)=>{ const [y,m] = ym.split("-").map(Number); return ymd(new Date(Date.UTC(y, m-1+n, 1))).slice(0,7); };
+function nextPayMonth(c){ const t = todayYmd(); let ym = addMonth(t.slice(0,7), -1); while(cardCycle(c, ym).pay < t) ym = addMonth(ym, 1); return ym; }
+// 利用期間の明細（家計簿の会計月をまたいで集める）
+const cardMonthCache = {};
+function cardMonth(m){
+  if(!cardMonthCache[m]){
+    cardMonthCache[m] = fetch(API + "/summary?month=" + m + "&t=" + Date.now()).then(r=>r.json()).then(d=>{ if(!d.ok) throw new Error(d.error||"summary error"); return d.transactions; });
+    cardMonthCache[m].catch(()=>{ delete cardMonthCache[m]; });
   }
-  const rec = cardPrefs["cardpaid:"+month] || {}, act = s.byAccount || {};
-  const cards = Array.from(new Set([
-    ...(state.options.accounts||[]).filter(a=>a.type === "カード系列").map(a=>a.name), ...Object.keys(rec)
-  ])).filter(n => rec[n] || (act[n] && act[n].out > 0));
-  const used = n => (act[n] && act[n].out) || 0;
-  const total = cards.reduce((x,n)=> x + (rec[n] ? rec[n].amount : used(n)), 0);
-  const left = cards.filter(n=>!rec[n]).reduce((x,n)=> x + used(n), 0);
-  let h = '<div class="acc-sec"><span>クレカの支払い（'+escH(month)+'の利用分）</span><span class="tabular">'+yen(total)+'</span></div>';
-  if(!cards.length){ box.innerHTML = h + '<div class="hint">この月のカード利用はありません</div>'; return; }
-  h += '<div class="hint" style="margin:0 4px 6px">未払い '+yen(left)+'。金額が明細と違うときは、直してから記録してください</div>';
-  h += cards.map((n,i)=>{
-    const r = rec[n], diff = r ? r.amount - used(n) : 0;
-    return '<div class="txrow" style="flex-wrap:wrap;gap:8px;margin-bottom:8px"><div style="flex:1;min-width:0"><div class="m">'+escH(accLabel(n))+'</div>'
-      + '<div class="s">家計簿の利用額 '+yen(used(n))+(payNote(n) ? ' · '+escH(payNote(n)) : '')+'</div>'
-      + (r ? '<div class="s" style="color:var(--green);font-weight:700">✓ 支払い済み '+yen(r.amount)+'（'+escH(r.date.slice(5).replace("-","/"))+'に記録）'+(diff ? '　差額 '+(diff>0?"+":"−")+yen(Math.abs(diff)) : '')+'</div>' : '')
-      + '</div>'
-      + (r ? '<button data-undo="'+i+'" style="border:none;background:none;text-decoration:underline;font:inherit;font-size:12px;cursor:pointer">取り消す</button>'
-           : '<div style="display:flex;gap:8px;width:100%"><input type="number" inputmode="numeric" min="0" data-amount="'+i+'" value="'+used(n)+'" aria-label="支払った金額" style="flex:1;min-width:0;border:2px solid #111;font-size:16px">'
-             + '<button data-pay="'+i+'" style="white-space:nowrap;border:2px solid #111;border-radius:12px;background:var(--yellow);padding:0 14px;font:inherit;font-weight:700;cursor:pointer">支払い済み</button></div>')
-      + '</div>';
-  }).join("");
-  box.innerHTML = h;
-  const save = async (name, value)=>{
+  return cardMonthCache[m];
+}
+function inCycle(c, cy, date, memo){
+  const d = String(date||"").slice(0,10);
+  const early = c.early && c.early.test(memo||"");
+  return d >= (early ? cy.earlyStart : cy.start) && d <= (early ? cy.earlyEnd : cy.end);
+}
+async function cardItems(name, c, cy){
+  const from = c.early ? cy.earlyStart : cy.start, months = [];
+  for(let m = fiscalMonthOf(from); m <= fiscalMonthOf(cy.end); m = addMonth(m, 1)) months.push(m);
+  const all = (await Promise.all(months.map(cardMonth))).flat();
+  return all.filter(t=> t.account === name && inCycle(c, cy, t.date, t.memo))
+    .map(t=>({ ...t, signed: (t.kind||"").includes("収入") ? -t.amount : t.amount }))
+    .sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+}
+
+let cardPrefs = null, cardSaving = false, cardPending = null;
+async function loadCardPrefs(){
+  const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
+  if(!d.prefs) throw new Error(d.error || "prefs error");
+  return d.prefs;
+}
+function cardAccounts(){
+  return (state.options.accounts||[]).filter(a=>a.type === "カード系列").map(a=>({ name:a.name, c: CARD_CYCLES.find(c=>c.re.test(a.name)) }));
+}
+async function renderCardPaid(box){
+  box.innerHTML = '<div class="acc-sec"><span>クレカの次の引き落とし</span></div><div class="hint">読み込み中…</div>';
+  Object.keys(cardMonthCache).forEach(k=> delete cardMonthCache[k]);   // 明細を直した後も最新になるように
+  try{
+    cardPrefs = await loadCardPrefs();
+    const rows = await Promise.all(cardAccounts().filter(x=>x.c).map(async x=>{
+      const pm = nextPayMonth(x.c), cy = cardCycle(x.c, pm);
+      const items = await cardItems(x.name, x.c, cy);
+      return { ...x, pm, cy, items, total: items.reduce((s,t)=>s+t.signed, 0) };
+    }));
+    if(!box.isConnected) return;
+    rows.sort((a,b)=> a.cy.pay.localeCompare(b.cy.pay));
+    box.innerHTML = '<div class="acc-sec"><span>クレカの次の引き落とし</span></div>'
+      + '<div class="hint" style="margin:0 4px 6px">タップで明細を表示して、カード会社の請求額と照らし合わせます</div>'
+      + rows.map((r,i)=>{
+          const paid = (cardPrefs["cardbill:"+r.pm]||{})[r.name];
+          return '<div class="txrow" data-card="'+i+'" role="button" tabindex="0" style="cursor:pointer;margin-bottom:8px"><div style="flex:1;min-width:0"><div class="m">'+escH(accLabel(r.name))+'</div>'
+            + '<div class="s"><b>'+md(r.cy.pay)+' 引き落とし</b>（'+md(r.cy.start)+'〜'+md(r.cy.end)+'利用）</div>'
+            + (paid ? '<div class="s" style="color:var(--green);font-weight:700">✓ 支払い済み '+yen(paid.amount)+'</div>' : '')
+            + '</div><div style="text-align:right" class="tabular"><div style="font-weight:800;font-size:16px">'+yen(r.total)+'</div><div class="s">'+r.items.length+'件 ›</div></div></div>';
+        }).join("")
+      + (cardAccounts().some(x=>!x.c) ? '<div class="hint" style="margin:0 4px">締め日が未登録のため出していないカード：'+escH(cardAccounts().filter(x=>!x.c).map(x=>accLabel(x.name)).join("、"))+'</div>' : '');
+    box.querySelectorAll("[data-card]").forEach(el=>{
+      const open = ()=>{ const r = rows[el.dataset.card]; openCardSheet(r.name, r.c, r.pm); };
+      el.onclick = open; el.onkeydown = e=>{ if(e.key === "Enter") open(); };
+    });
+  }catch(e){ box.innerHTML = '<div class="hint">クレカの明細を読み込めませんでした</div>'; }
+}
+async function openCardSheet(name, c, pm){
+  const title = $("incomeTitle"), body = $("incomeBody");
+  const key = name+"|"+pm; body.dataset.card = key;
+  title.innerHTML = escH(accLabel(name))+' <button class="x" id="incomeClose">✕</button>';
+  $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display = "none"; };
+  body.innerHTML = '<div class="hint">読み込み中…</div>';
+  $("incomeOverlay").style.display = "flex";
+  const cy = cardCycle(c, pm);
+  let items;
+  try{
+    items = await cardItems(name, c, cy);
+    if(!cardPrefs) cardPrefs = await loadCardPrefs();
+    if(!cardPending) cardPending = fetch(API + "/inbox/pending?t=" + Date.now()).then(r=>r.json()).then(d=>d.items||[]).catch(()=>[]);
+  }catch(e){ body.innerHTML = '<div class="hint">明細を読み込めませんでした</div>'; return; }
+  const pend = (await cardPending).filter(p=> p.account === name && inCycle(c, cy, p.date, p.store));
+  cardPending = null;
+  if(body.dataset.card !== key) return;
+  const total = items.reduce((s,t)=>s+t.signed, 0), paid = (cardPrefs["cardbill:"+pm]||{})[name];
+  const nav = 'style="border:2px solid #111;border-radius:10px;background:#fff;font:inherit;font-weight:700;padding:4px 12px;cursor:pointer"';
+  let h = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><button '+nav+' id="cbPrev" aria-label="前の支払い">‹</button>'
+    + '<div style="text-align:center"><div style="font-weight:800">'+cy.pay.slice(0,4)+'年'+md(cy.pay)+' 引き落とし</div><div class="s">'+md(cy.start)+'〜'+md(cy.end)+'の利用'
+    + (c.early ? '（楽天市場・ペイは'+md(cy.earlyStart)+'〜'+md(cy.earlyEnd)+'）' : '')+'</div></div><button '+nav+' id="cbNext" aria-label="次の支払い">›</button></div>'
+    + '<div class="tabular" style="text-align:center;font-weight:800;font-size:30px;margin:8px 0 0">'+yen(total)+'</div>'
+    + '<div class="s" style="text-align:center">家計簿の合計・'+items.length+'件　'+escH(payNote(name))+'</div>';
+  if(pend.length) h += '<div class="hint" style="color:var(--red);font-weight:700">「確認」に未確定が'+pend.length+'件（'+yen(pend.reduce((s,p)=>s+(p.amount||0),0))+'）あります。合計には入っていません</div>';
+  h += paid
+    ? '<div style="margin:10px 0;color:var(--green);font-weight:700">✓ 支払い済み '+yen(paid.amount)+(paid.amount!==total ? '（家計簿との差額 '+(paid.amount>total?"+":"−")+yen(Math.abs(paid.amount-total))+'）' : '')
+      + ' <button id="cbUndo" style="border:none;background:none;text-decoration:underline;font:inherit;font-size:12px;cursor:pointer">取り消す</button></div>'
+    : '<label class="fld" for="cbAmount" style="margin-top:10px">カード会社の請求額</label><div style="display:flex;gap:8px"><input id="cbAmount" type="number" inputmode="numeric" placeholder="'+total+'" style="flex:1;min-width:0;border:2px solid #111;font-size:16px">'
+      + '<button id="cbPay" style="white-space:nowrap;border:2px solid #111;border-radius:12px;background:var(--yellow);padding:0 14px;font:inherit;font-weight:700;cursor:pointer">支払い済み</button></div>'
+      + '<div id="cbDiff" class="s" style="min-height:18px;margin-top:4px;font-weight:700"></div>';
+  h += items.map(t=> '<div class="txrow" style="margin-bottom:6px"><div class="s" style="width:38px">'+md(String(t.date))+'</div><div class="m" style="flex:1;min-width:0">'+escH(t.memo || t.subcategory || t.category || "（メモなし）")+'</div><div class="tabular" style="font-weight:700">'+(t.signed<0?"−":"")+yen(Math.abs(t.signed))+'</div></div>').join("")
+    || '<div class="hint">この期間の利用は家計簿にありません</div>';
+  body.innerHTML = h;
+  $("cbPrev").onclick = ()=> openCardSheet(name, c, addMonth(pm, -1));
+  $("cbNext").onclick = ()=> openCardSheet(name, c, addMonth(pm, 1));
+  const save = async value=>{
     if(cardSaving) return;
     cardSaving = true;
-    const key = "cardpaid:"+month;
+    const k = "cardbill:"+pm;
     try{
       // 別の端末の記録を消さないように、保存の直前に取り直してから足す
-      const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
-      if(!d.prefs) throw new Error(d.error || "prefs error");
-      const next = { ...(d.prefs[key] || {}) };
-      if(value) next[name] = value; else delete next[name];
-      const res = await AppPrefs.set(API, key, Object.keys(next).length ? next : null);
+      const prefs = await loadCardPrefs(), rec = { ...(prefs[k] || {}) };
+      if(value) rec[name] = value; else delete rec[name];
+      const res = await AppPrefs.set(API, k, Object.keys(rec).length ? rec : null);
       if(!res.ok) throw new Error(res.error || "save error");
-      cardPrefs = d.prefs; cardPrefs[key] = next;
+      cardPrefs = prefs; cardPrefs[k] = rec;
       toast(value ? "支払い済みを記録しました" : "記録を取り消しました");
+      openCardSheet(name, c, pm);
+      if($("accCards")) renderCardPaid($("accCards"));
     }catch(e){ toast("保存に失敗しました: " + e.message, true); }
     cardSaving = false;
-    if(box.isConnected && state.month === month) renderCardPaid(box);
   };
-  box.querySelectorAll("[data-pay]").forEach(b=>{
-    b.onclick = ()=>{
-      const v = box.querySelector('[data-amount="'+b.dataset.pay+'"]').value, amount = Number(v);
-      if(v === "" || !(amount >= 0)){ toast("金額を入力してください", true); return; }
-      const t = new Date(), date = t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
-      save(cards[b.dataset.pay], { amount: Math.round(amount), date });
-    };
-  });
-  box.querySelectorAll("[data-undo]").forEach(b=>{
-    b.onclick = ()=>{ if(confirm("支払い済みの記録を取り消しますか？")) save(cards[b.dataset.undo], null); };
-  });
+  if(paid){ $("cbUndo").onclick = ()=>{ if(confirm("支払い済みの記録を取り消しますか？")) save(null); }; return; }
+  $("cbAmount").oninput = ()=>{
+    const v = $("cbAmount").value, diff = Number(v) - total;
+    $("cbDiff").textContent = v === "" ? "" : diff === 0 ? "✓ 家計簿と一致しています" : diff > 0 ? "請求が "+yen(diff)+" 多い（家計簿に抜けがあるかも）" : "家計簿が "+yen(-diff)+" 多い（重複や別の月の分かも）";
+    $("cbDiff").style.color = diff === 0 ? "var(--green)" : "var(--red)";
+  };
+  $("cbPay").onclick = ()=>{
+    const v = $("cbAmount").value, amount = v === "" ? total : Number(v);
+    if(!(amount >= 0)){ toast("金額を入力してください", true); return; }
+    save({ amount: Math.round(amount), date: todayYmd() });
+  };
 }
 
 // 口座・カードごとの「引き落とし先／支払い元」（アプリ側の表示用。名前に含まれる文字で判定）
