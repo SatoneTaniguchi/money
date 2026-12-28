@@ -1935,7 +1935,7 @@ async function inboxIngest(env, body) {
     // Walletの通知：「My Suica / ¥150 (交通機関) / 京急川崎駅 → 鶴見市場駅 / 新しい残高は ¥1,100 です。」
     const t0 = String(body.text).replace(/\u3000/g, " ");
     if (/チャージ|入金|オートチャージ/.test(t0)) return json({ ok: true, action: "ignored", reason: "Suicaへのチャージ（乗車・利用の通知で数える）" });
-    const t = t0.replace(/新しい残高は.*$/s, "");
+    const t = t0.replace(/(?:新しい)?残高は.*$/s, "");   // 残高は金額にしない（「移動中　残高は¥1,640」の通知は金額なしとして無視される）
     const ym = t.match(/[¥￥]\s*([\d,，]+)/);
     if (!ym) return json({ ok: true, action: "ignored", reason: "金額が読み取れない通知のため無視" });
     body.amount = ym[1];
