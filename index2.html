@@ -1314,7 +1314,7 @@ async function runSearch(){
   if(state.tab === "list") renderSearch();
 }
 // 給与明細の天引き分は、口座名の代わりに「給与天引き」と表示する（記録上の口座と残高の計算は変えない）
-function accLabel(t){ return /^給与明細 /.test(t.memo||"") && !(t.kind||"").includes("収入") ? "給与天引き" : (t.account||""); }
+function txAccLabel(t){ return /^給与明細 /.test(t.memo||"") && !(t.kind||"").includes("収入") ? "給与天引き" : accLabel(t.account); }
 function renderSearch(){
   const c = $("content"), d = search.result;
   if(search.error){ c.innerHTML = '<div class="empty">検索に失敗しました<br>'+escH(search.error)+'</div>'; return; }
@@ -1327,7 +1327,7 @@ function renderSearch(){
       const inc = (t.kind||"").includes("収入");
       return '<div class="txrow"><div class="txmain" data-i="'+i+'" style="flex:1;min-width:0">'
         + '<div class="m">'+escH(t.memo || t.category || "（無題）")+'</div>'
-        + '<div class="s">'+escH((t.date||"").slice(0,10).replace(/-/g,"/"))+' · '+escH(t.category)+(t.subcategory?' ＞ '+escH(t.subcategory):'')+(accLabel(t)?' · '+escH(accLabel(t)):'')+'</div></div>'
+        + '<div class="s">'+escH((t.date||"").slice(0,10).replace(/-/g,"/"))+' · '+escH(t.category)+(t.subcategory?' ＞ '+escH(t.subcategory):'')+(txAccLabel(t)?' · '+escH(txAccLabel(t)):'')+'</div></div>'
         + '<div class="a" data-i="'+i+'" style="color:'+(inc?"var(--green)":"var(--ink)")+'">'+(inc?"+":"−")+yen(t.amount)+'</div>'
         + '<button class="del" data-i="'+i+'">🗑</button></div>';
     }).join("");
@@ -2694,7 +2694,7 @@ function openIncomeSheet(){
     txs.forEach(t=>{ const k = (t.category||"") + (t.subcategory ? "／"+t.subcategory : ""); sub[k] = (sub[k]||0) + t.amount; });
     h += Object.entries(sub).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="sub"><span>'+escH(k||"（カテゴリなし）")+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(0):0)+'%</span></span></div>').join("");
     h += '<div class="txl">' + txs.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
-      '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || t.category)+(accLabel(t)?' <small style="color:var(--mute)">→ '+escH(accLabel(t))+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
+      '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || t.category)+(txAccLabel(t)?' <small style="color:var(--mute)">→ '+escH(txAccLabel(t))+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
   }
   const taxTx = s.transactions.filter(t=> t.category === "税金");
   const taxTotal = taxTx.reduce((a,t)=>a+t.amount,0);
@@ -2726,7 +2726,7 @@ function openFixedSheet(){
   const g = fixedGroups();
   $("incomeTitle").innerHTML = state.month + ' の固定費と税金 <button class="x" id="incomeClose">✕</button>';
   $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display="none"; };
-  const line = t=>'<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(String(t.memo||"").replace(/^給与明細\s*\S*?\s/,"") || t.subcategory || t.category)+(accLabel(t)?' <small style="color:var(--mute)">→ '+escH(accLabel(t))+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>';
+  const line = t=>'<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(String(t.memo||"").replace(/^給与明細\s*\S*?\s/,"") || t.subcategory || t.category)+(txAccLabel(t)?' <small style="color:var(--mute)">→ '+escH(txAccLabel(t))+'</small>':'')+'</span><span class="tabular">'+yen(t.amount)+'</span></div>';
   const h = [["家賃（寮費）・光熱費",g.main],["税金・社会保険",g.tax],["その他の固定費",g.other],["積立（支出に入れない）",g.invest]].map(([label,list])=>
     '<div class="sub" style="margin-top:14px"><span><b>'+label+'</b></span><span class="tabular"><b>'+yen(sumOf(list))+'</b></span></div>'
     + (list.length ? '<div class="txl">'+list.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(line).join("")+'</div>' : '')).join("");
