@@ -2312,14 +2312,179 @@ async function confirmCandidate(env, input) {
   }
 }
 
+// ============================================================
+//  プッシュ通知（クレカの引き落とし前）
+//  ・鍵は NOTION_TOKEN から作るので、Secret の追加は不要
+//  ・本文なしのプッシュを送り、端末の sw.js が /push/message で文面を取りにくる
+//  ・毎日の実行は Cloudflare の Cron Trigger「0 0 * * *」（日本時間9時）
+// ============================================================
+const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+const PUSH_KEY = "pushsubs";
+const PUSH_DAYS = [3, 1];   // 引き落としの何日前に送るか
+// cards.js と同じ締め日・支払日（close: 0＝月末）
+const PUSH_CARDS = [
+  { re: /楽天カード/,    close: 0,  lag: 1, pay: 27, shift: true,  early: /楽天(市場|ペイ|トラベル)/ },
+  { re: /JQ|エポス/,     close: 27, lag: 1, pay: 27, shift: true },
+  { re: /メルカード/,    close: 0,  lag: 1, pay: 26, shift: false },
+  { re: /ビック|ビュー/, close: 0,  lag: 2, pay: 4,  shift: true },
+];
+
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const big32 = (n) => Uint8Array.from(n.toString(16).padStart(64, "0").match(/../g), (h) => parseInt(h, 16));
+
+// P-256 の公開鍵（秘密の数 × 基準点）
+function p256Public(d) {
+  const p = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+  const mod = (a) => ((a % p) + p) % p;
+  const inv = (a) => { let r = 1n, b = mod(a), e = p - 2n; while (e) { if (e & 1n) r = (r * b) % p; b = (b * b) % p; e >>= 1n; } return r; };
+  const add = (P, Q) => {
+    if (!P) return Q;
+    if (!Q) return P;
+    if (P[0] === Q[0] && mod(P[1] + Q[1]) === 0n) return null;
+    const l = P[0] === Q[0] ? mod((3n * P[0] * P[0] - 3n) * inv(2n * P[1])) : mod((Q[1] - P[1]) * inv(Q[0] - P[0]));
+    const x = mod(l * l - P[0] - Q[0]);
+    return [x, mod(l * (P[0] - x) - P[1])];
+  };
+  let G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n], R = null;
+  for (let k = d; k; k >>= 1n) { if (k & 1n) R = add(R, G); G = add(G, G); }
+  return R;
+}
+async function vapidKeys(env) {
+  const enc = new TextEncoder();
+  const hk = await crypto.subtle.importKey("raw", enc.encode(env.NOTION_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const raw = new Uint8Array(await crypto.subtle.sign("HMAC", hk, enc.encode("kurashilog-vapid-v1")));
+  const n = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const d = (BigInt("0x" + [...raw].map((x) => x.toString(16).padStart(2, "0")).join("")) % (n - 1n)) + 1n;
+  const [x, y] = p256Public(d);
+  const jwk = { kty: "EC", crv: "P-256", d: b64u(big32(d)), x: b64u(big32(x)), y: b64u(big32(y)) };
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  return { key, publicKey: b64u([4, ...big32(x), ...big32(y)]) };
+}
+async function sendPush(env, endpoint) {
+  const { key, publicKey } = await vapidKeys(env);
+  const part = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const head = part({ typ: "JWT", alg: "ES256" }) + "." + part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: "https://satonetaniguchi.github.io/money/" });
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head));
+  return fetch(endpoint, { method: "POST", headers: { Authorization: `vapid t=${head}.${b64u(sig)}, k=${publicKey}`, TTL: "86400", Urgency: "high" } });
+}
+
+// 端末の一覧と支払い済みの記録は、今ある /prefs（Notion）をそのまま使う
+async function pushPrefs(env, key, value) {
+  const url = new URL("https://internal/prefs");
+  const req = key === undefined ? new Request(url)
+    : new Request(url, { method: "POST", body: JSON.stringify({ key, value }) });
+  const d = await (await diaryFetch(req, env, url)).json();
+  if (d.error) throw new Error(d.error);
+  return d.prefs || {};
+}
+
+// 引き落としが近く、「支払い済み」が未記録のカード
+async function pushDue(env, days) {
+  const day = 86400000, ymd = (t) => new Date(t).toISOString().slice(0, 10);
+  const today = Date.parse(ymd(Date.now() + 9 * 3600000));   // 日本の今日
+  const accs = await getAccounts(env);
+  const due = [];
+  for (const name of Object.keys(accs.byName)) {
+    const c = PUSH_CARDS.find((c) => c.re.test(name));
+    if (!c || accs.byName[name].type !== "カード系列") continue;
+    for (let i = -1; i < 3; i++) {
+      const base = new Date(today), y = base.getUTCFullYear(), m = base.getUTCMonth() + 1 + i;   // m は支払月（1始まり）
+      let pay = Date.UTC(y, m - 1, c.pay);
+      while (c.shift && kjIsOff(new Date(pay).getUTCFullYear(), new Date(pay).getUTCMonth() + 1, new Date(pay).getUTCDate())) pay += day;
+      if (pay < today) continue;
+      const left = Math.round((pay - today) / day);
+      if (days(left)) {
+        const closeOf = (k, d) => (d ? Date.UTC(y, m - 1 - k, d) : Date.UTC(y, m - k, 0));
+        due.push({
+          name, id: accs.byName[name].id, c, left, pay: ymd(pay), payMonth: ymd(Date.UTC(y, m - 1, 1)).slice(0, 7),
+          start: ymd(closeOf(c.lag + 1, c.close) + day), end: ymd(closeOf(c.lag, c.close)),
+          earlyStart: c.early ? ymd(closeOf(c.lag + 1, 25) + day) : "", earlyEnd: c.early ? ymd(closeOf(c.lag, 25)) : "",
+        });
+      }
+      break;
+    }
+  }
+  if (!due.length) return [];
+  const prefs = await pushPrefs(env);
+  const open = due.filter((r) => !(prefs["cardbill:" + r.payMonth] || {})[r.name]);
+  if (!open.length) return [];
+  const [dateProp, titleProp] = await Promise.all([findDateProp(env, env.DB_TX), getTitleProp(env, env.DB_TX)]);
+  const from = open.map((r) => r.earlyStart || r.start).sort()[0], to = open.map((r) => r.end).sort().pop();
+  const txs = await queryAll(env, env.DB_TX, { and: [
+    { property: dateProp, date: { on_or_after: from } },
+    { property: dateProp, date: { before: ymd(Date.parse(to) + day) } },
+  ] });
+  for (const r of open) {
+    r.total = 0;
+    for (const t of txs) {
+      const out = t.properties[P.accOut]?.relation?.[0]?.id, into = t.properties[P.accIn]?.relation?.[0]?.id;
+      const sign = out === r.id ? 1 : !out && into === r.id ? -1 : 0;
+      if (!sign) continue;
+      const d = String(t.properties[dateProp]?.date?.start || "").slice(0, 10);
+      const early = r.c.early && r.c.early.test(t.properties[titleProp]?.title?.[0]?.plain_text || "");
+      if (d >= (early ? r.earlyStart : r.start) && d <= (early ? r.earlyEnd : r.end)) r.total += sign * (t.properties[P.amount]?.number || 0);
+    }
+  }
+  return open.filter((r) => r.total > 0).sort((a, b) => a.left - b.left);
+}
+function pushText(rows) {
+  if (!rows.length) return { title: "くらしログ", body: "通知は届いています" };
+  const md = (s) => Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10));
+  return {
+    title: "クレカの引き落としが近いです",
+    body: rows.map((r) => `${r.name} ${md(r.pay)}${r.left === 0 ? "(今日)" : "(あと" + r.left + "日)"} ¥${r.total.toLocaleString("ja-JP")}`).join("\n"),
+  };
+}
+
+// /push/message は、登録済みの端末（endpoint を知っている本人）だけに返す
+async function pushMessage(request, env) {
+  const { endpoint } = await request.json();
+  const subs = (await pushPrefs(env))[PUSH_KEY] || [];
+  if (!subs.includes(endpoint)) return json({ ok: false, error: "not registered" }, 403);
+  return json({ ok: true, ...pushText(await pushDue(env, (n) => n <= 3)) });
+}
+async function pushApp(request, env, url) {
+  if (url.pathname === "/push/key" && request.method === "GET") return json({ ok: true, publicKey: (await vapidKeys(env)).publicKey });
+  if (request.method !== "POST") return json({ ok: false, error: "not found" }, 404);
+  const { endpoint } = await request.json();
+  let u = null;
+  try { u = new URL(endpoint); } catch (e) { /* 下で弾く */ }
+  if (!u || u.protocol !== "https:" || !PUSH_HOSTS.test(u.hostname)) return json({ ok: false, error: "endpoint が不正です" }, 400);
+  if (url.pathname === "/push/subscribe") {
+    const subs = (await pushPrefs(env))[PUSH_KEY] || [];
+    if (!subs.includes(endpoint)) await pushPrefs(env, PUSH_KEY, [...subs, endpoint].slice(-5));
+    return json({ ok: true });
+  }
+  if (url.pathname === "/push/test") {
+    const r = await sendPush(env, endpoint);
+    return json({ ok: r.ok, error: r.ok ? undefined : "push " + r.status });
+  }
+  return json({ ok: false, error: "not found" }, 404);
+}
+async function pushCron(env) {
+  const subs = (await pushPrefs(env))[PUSH_KEY] || [];
+  if (!subs.length || !(await pushDue(env, (n) => PUSH_DAYS.includes(n))).length) return;
+  const gone = [];
+  for (const s of subs) {
+    const r = await sendPush(env, s);
+    if (r.status === 404 || r.status === 410) gone.push(s);
+  }
+  if (gone.length) await pushPrefs(env, PUSH_KEY, subs.filter((s) => !gone.includes(s)));
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(pushCron(env));
+  },
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     try {
       // 取り込み窓口は、書き込み専用の鍵（INBOX_KEY）で守る。家計簿の合言葉とは別
       if (url.pathname === "/inbox" && request.method === "POST") return await inboxPush(request, env);
+      if (url.pathname === "/push/message" && request.method === "POST") return await pushMessage(request, env);
       if (!(await authOk(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
+      if (url.pathname.startsWith("/push/")) return await pushApp(request, env, url);
       if (url.pathname.startsWith("/inbox/")) return await inboxApp(request, env, url);
       if (DIARY_ROUTE.test(url.pathname)) return await diaryFetch(request, env, url, ctx);
       if (url.pathname === "/options" && request.method === "GET") {

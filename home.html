@@ -127,6 +127,8 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       <button class="chip" onclick="loadDay(true)">↻ 読み込み直す</button>
     </div>
 
+    <div class="card" id="cPush" style="display:none"></div>
+
     <div class="card" id="cDue" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
 
     <div class="card" id="cPayslip" style="display:none;background:#fff4e0;border:1px solid #f2a541"></div>
@@ -273,6 +275,46 @@ async function loadDue(){
     });
   } catch (e) {}   // 読めないときは、お知らせを出さないだけ
 }
+
+// ---------- プッシュ通知の登録（Worker 側が対応するまでは何も出さない） ----------
+async function setupPush(){
+  const box = document.getElementById('cPush');
+  let key = '';
+  try { key = (await getJSON(MONEY_API + '/push/key')).publicKey; } catch (e) { return; }
+  if (!key) return;
+  const show = (html) => { box.style.display = ''; box.innerHTML = '<h2>🔔 引き落とし前の通知</h2>' + html; };
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!supported){
+    if (/iPhone|iPad/.test(navigator.userAgent)) show('<div class="empty">Safariの共有ボタン →「ホーム画面に追加」して、そのアイコンから開くと通知をオンにできます</div>');
+    return;
+  }
+  const reg = await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  const send = (path, sub) => getJSONPost(MONEY_API + path, { endpoint: sub.endpoint });
+  const now = await reg.pushManager.getSubscription();
+  if (now && Notification.permission === 'granted'){ send('/push/subscribe', now).catch(() => {}); return; }
+  if (Notification.permission === 'denied'){ show('<div class="empty">通知がオフになっています。端末の「設定」→「通知」でくらしログをオンにしてください</div>'); return; }
+  show('<div class="empty">引き落としの3日前と前日の朝9時ごろに通知します</div><button class="addbtn" id="pushOn">通知をオンにする</button>');
+  document.getElementById('pushOn').onclick = async () => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') return;
+      const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const old = await reg.pushManager.getSubscription();
+      if (old) await old.unsubscribe();
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+      await send('/push/subscribe', sub);
+      await send('/push/test', sub);
+      show('<div class="empty">通知をオンにしました。テスト通知を送りました</div>');
+    } catch (e) { show('<div class="empty">通知をオンにできませんでした（' + esc(e.message) + '）</div>'); }
+  };
+}
+async function getJSONPost(url, data){
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+  return j;
+}
+window.addEventListener('load', () => { setupPush().catch(() => {}); });
 
 // ---------- 1日の画面 ----------
 let day = todayStr();
