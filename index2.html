@@ -416,9 +416,9 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       </div>
       <div class="bar"><i id="barfill" style="width:0%"></i></div>
       <div class="bar-cap"><span id="usedpct">0% 使用</span><span id="rempct">100% 残り</span></div>
-      <div class="row" style="margin-top:14px"><span>今月の収入 <span style="opacity:.55;font-size:11px">内訳 ›</span></span><span class="tabular" id="incTotal">¥0</span></div>
+      <div class="row" style="margin-top:14px"><span><span id="incLabel">今月の収入</span> <span style="opacity:.55;font-size:11px">内訳 ›</span></span><span class="tabular" id="incTotal">¥0</span></div>
       <div class="mid">
-        <div><div class="used">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
+        <div><div class="used" id="incUsedLabel">支出（変動＋固定）</div><div class="used-v mincho tabular" id="incUsed">¥0</div></div>
         <div><div class="rem">収入の残り</div><div class="rem-v mincho tabular" id="incRemain">¥0</div></div>
       </div>
       <div class="bar"><i id="incFill" style="width:0%"></i></div>
@@ -774,6 +774,21 @@ function payrollDeductions(){
   });
   return r;
 }
+// 手取り：給与明細がある月は、収入（額面）から天引き・積立と、持株の口座に直接入る分（奨励金）を引く。
+// 明細がない月は null（これまでどおり収入をそのまま出す）。
+function takeHome(){
+  const s = state.summary; if(!s || !s.transactions) return null;
+  const kindOf = {}; ((state.options||{}).categories||[]).forEach(c=> kindOf[c.name] = c.kind);
+  let found = false, deducted = 0, spent = 0, direct = 0;
+  s.transactions.forEach(t=>{
+    if(String(t.memo||"").indexOf("給与明細")!==0) return;
+    found = true;
+    const cls = classifyLocal(t.kind || kindOf[t.category] || "", t.category);
+    if(cls==="income"){ if(t.account==="持ち株会用口座") direct += t.amount; }
+    else { deducted += t.amount; if(cls==="fixed" || cls==="variable") spent += t.amount; }
+  });
+  return found ? { net: s.income - deducted - direct, spent } : null;   // spent＝支出に数えている天引き
+}
 function renderHero(){
   const s = state.summary;
   $("budget").innerHTML = yen(s.budget) + ' <span style="opacity:.55;font-size:11px">✎</span>';
@@ -785,9 +800,13 @@ function renderHero(){
   $("barfill").style.background = s.budgetUsedPct >= 100 ? "var(--over)" : "var(--good)";
   $("usedpct").textContent = s.budgetUsedPct.toFixed(1) + "% 使用";
   $("rempct").textContent = Math.max(0, 100 - s.budgetUsedPct).toFixed(1) + "% 残り";
-  const totalExp = s.variableExpense + s.fixedExpense, incLeft = s.income - totalExp;
-  const incPct = s.income>0 ? totalExp/s.income*100 : 0;
-  $("incTotal").textContent = yen(s.income);
+  const th = takeHome();
+  const incShown = th ? th.net : s.income;
+  const totalExp = s.variableExpense + s.fixedExpense - (th ? th.spent : 0), incLeft = incShown - totalExp;   // 手取り表示のときは天引き分を二重に引かない
+  const incPct = incShown>0 ? totalExp/incShown*100 : 0;
+  $("incTotal").textContent = yen(incShown);
+  $("incLabel").textContent = th ? "今月の手取り" : "今月の収入";
+  $("incUsedLabel").textContent = th ? "支出（天引き以外）" : "支出（変動＋固定）";
   $("incUsed").textContent = yen(totalExp);
   // 下の3枚の中に内訳を出す：収入＝基本給／賞与、固定費＝給与天引き（税金・家賃など）
   {
@@ -801,8 +820,8 @@ function renderHero(){
     });
     const inc = $("s-income-sub"), fix = $("s-fix-sub");
     const row = (l,v,cls)=>'<div class="r'+(cls?" "+cls:"")+'"><span>'+l+'</span><b class="tabular">'+yen(v)+'</b></div>';
-    inc.innerHTML = bonus>0 ? row("基本給",base) + row("賞与",bonus) + (other>0 ? row("その他",other) : "") : "";
-    inc.style.display = bonus>0 ? "block" : "none";
+    inc.innerHTML = (th ? row("額面",s.income,"dim") : "") + (bonus>0 ? row("基本給",base) + row("賞与",bonus) + (other>0 ? row("その他",other) : "") : "");
+    inc.style.display = inc.innerHTML ? "block" : "none";
     const pd = payrollDeductions(), pdSum = pd.tax + pd.other;
     let fh = "";
     if(pdSum>0) fh += row("天引き",pdSum) + row("・税金",pd.tax,"dim") + (pd.other>0 ? row("・家賃等",pd.other,"dim") : "");
@@ -821,7 +840,8 @@ function renderHero(){
     $("incFill").style.width = "0%";
     $("incPct").textContent = "収入がまだ入っていません"; $("incRemPct").textContent = "";
   }
-  $("s-income").textContent = yen(s.income);
+  $("s-income").textContent = yen(incShown);
+  $("s-income").parentElement.querySelector(".l").textContent = th ? "手取り" : "収入";
   $("s-var").textContent = yen(s.variableExpense);
   $("s-fix").textContent = yen(s.fixedExpense);
   // 立て替えは「使った額」に数えないので、別の行で見えるようにする（友達に払った分−返ってきた分）
@@ -2649,7 +2669,9 @@ function openIncomeSheet(){
   const total = txs.reduce((a,t)=>a+t.amount,0);
   $("incomeTitle").innerHTML = state.month + ' の収入と税金 <button class="x" id="incomeClose">✕</button>';
   $("incomeClose").onclick = ()=>{ $("incomeOverlay").style.display="none"; };
-  let h = '<div class="sub"><span><b>合計</b></span><span class="tabular"><b>'+yen(total)+'</b></span></div>';
+  const th = takeHome();
+  let h = (th ? '<div class="sub"><span><b>手取り</b></span><span class="tabular"><b style="font-size:20px">'+yen(th.net)+'</b></span></div>' : '')
+    + '<div class="sub"><span><b>'+(th?"額面の合計":"合計")+'</b></span><span class="tabular"><b>'+yen(total)+'</b></span></div>';
   if(!txs.length) h += '<div class="empty">この月の収入はまだ入っていません</div>';
   else{
     const sub = {};
@@ -2666,8 +2688,8 @@ function openIncomeSheet(){
     taxTx.forEach(t=>{ const k = t.subcategory || "（サブカテゴリなし）"; ts[k] = (ts[k]||0) + t.amount; });
     h += Object.entries(ts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="sub"><span>'+escH(k)+'</span><span class="tabular"><span class="sa">'+yen(v)+'</span><span class="sh">'+(total>0?(v/total*100).toFixed(1):0)+'%</span></span></div>').join("");
     if(!taxTx.length) h += '<div class="sub"><span style="color:var(--sub)">この月の税金はまだ入っていません</span><span></span></div>';
-    h += '<div class="sub" style="margin-top:8px"><span><b>手取り相当（収入−税金）</b></span><span class="tabular"><b>'+yen(total-taxTotal)+'</b></span></div>'
-      + '<div class="txl">' + taxTx.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
+    if(!th) h += '<div class="sub" style="margin-top:8px"><span><b>手取り相当（収入−税金）</b></span><span class="tabular"><b>'+yen(total-taxTotal)+'</b></span></div>';
+    h += '<div class="txl">' + taxTx.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(t=>
         '<div><span>'+(t.date?t.date.slice(5,10):"")+'　'+escH(t.memo || t.subcategory || "税金")+'</span><span class="tabular">'+yen(t.amount)+'</span></div>').join("") + '</div>';
   }
   const pd = payrollDeductions();
