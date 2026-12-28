@@ -288,13 +288,15 @@ async function setupPush(){
     if (/iPhone|iPad/.test(navigator.userAgent)) show('<div class="empty">Safariの共有ボタン →「ホーム画面に追加」して、そのアイコンから開くと通知をオンにできます</div>');
     return;
   }
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go-tab') go(e.data.tab); });
   const reg = await navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.startMessages();
   await navigator.serviceWorker.ready;
   const send = (path, sub) => getJSONPost(MONEY_API + path, { endpoint: sub.endpoint });
   const now = await reg.pushManager.getSubscription();
   if (now && Notification.permission === 'granted'){ send('/push/subscribe', now).catch(() => {}); return; }
   if (Notification.permission === 'denied'){ show('<div class="empty">通知がオフになっています。端末の「設定」→「通知」でくらしログをオンにしてください</div>'); return; }
-  show('<div class="empty">引き落としの3日前と前日の朝9時ごろに通知します</div><button class="addbtn" id="pushOn">通知をオンにする</button>');
+  show('<div class="empty">明細が届いたときと、引き落としの3日前・前日（朝9時ごろ）に通知します</div><button class="addbtn" id="pushOn">通知をオンにする</button>');
   document.getElementById('pushOn').onclick = async () => {
     try {
       if (await Notification.requestPermission() !== 'granted') return;

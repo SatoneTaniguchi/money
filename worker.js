@@ -1913,14 +1913,20 @@ function classifyObs(src, o) {
 }
 
 // ---------- 受け取り（ショートカット・Gmail取込・明細取込が呼ぶ） ----------
-async function inboxPush(request, env) {
+async function inboxPush(request, env, ctx) {
   if (!env.INBOX_KEY) return json({ ok: false, error: "窓口はまだ閉じています（Secret INBOX_KEY が未登録）" }, 503);
   const a = await sha256(request.headers.get("X-Inbox-Key") || ""), b = await sha256(String(env.INBOX_KEY));
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   if (diff !== 0) return json({ ok: false, error: "unauthorized" }, 401);
 
-  return inboxIngest(env, await request.json());
+  const res = await inboxIngest(env, await request.json());
+  // 新しい明細が入ったら、登録した端末にすぐ知らせる（重複・資金移動は知らせない）
+  const r = await res.clone().json().catch(() => ({}));
+  if (["created", "flagged", "recorded"].includes(r.action) && r.state !== "対象外") {
+    ctx.waitUntil(pushAll(env).catch((e) => console.log("push failed: " + e.message)));
+  }
+  return res;
 }
 
 // 受け取り処理の本体。ショートカット・Gmail取込（鍵つき窓口）と、AIの個別取り込み（/inbox/import）が同じ道を通る。
@@ -2436,12 +2442,39 @@ function pushText(rows) {
   };
 }
 
+// 直近10分に届いた明細（届いた瞬間の通知の文面）
+async function pushNewRows(env) {
+  const res = await notion(env, `databases/${inboxDb(env)}/query`, "POST", {
+    filter: { timestamp: "created_time", created_time: { on_or_after: new Date(Date.now() - 10 * 60000).toISOString() } },
+    sorts: [{ timestamp: "created_time", direction: "descending" }], page_size: 10,
+  });
+  return (res.results || []).map(readRow).filter((r) => !["対象外", "統合済み", "却下"].includes(r.state));
+}
+function pushRowText(rows) {
+  return {
+    title: rows.length > 1 ? `明細が${rows.length}件届きました` : "明細が届きました",
+    body: rows.slice(0, 4).map((r) => `${r.store || "(店名なし)"} ${r.amount == null ? "金額不明" : "¥" + r.amount.toLocaleString("ja-JP")}${r.state === "確定" ? "（記録済み）" : "（確認待ち）"}`).join("\n"),
+    tag: "tx", url: rows.every((r) => r.state === "確定") ? "home.html#money" : "home.html#inbox",
+  };
+}
+// 登録した全端末に送る。使えなくなった端末は一覧から外す
+async function pushAll(env) {
+  const subs = (await pushPrefs(env))[PUSH_KEY] || [];
+  const gone = [];
+  for (const s of subs) {
+    const r = await sendPush(env, s);
+    if (r.status === 404 || r.status === 410) gone.push(s);
+  }
+  if (gone.length) await pushPrefs(env, PUSH_KEY, subs.filter((s) => !gone.includes(s)));
+}
+
 // /push/message は、登録済みの端末（endpoint を知っている本人）だけに返す
 async function pushMessage(request, env) {
   const { endpoint } = await request.json();
   const subs = (await pushPrefs(env))[PUSH_KEY] || [];
   if (!subs.includes(endpoint)) return json({ ok: false, error: "not registered" }, 403);
-  return json({ ok: true, ...pushText(await pushDue(env, (n) => n <= 3)) });
+  const rows = await pushNewRows(env);
+  return json({ ok: true, ...(rows.length ? pushRowText(rows) : pushText(await pushDue(env, (n) => n <= 3))) });
 }
 async function pushApp(request, env, url) {
   if (url.pathname === "/push/key" && request.method === "GET") return json({ ok: true, publicKey: (await vapidKeys(env)).publicKey });
@@ -2462,14 +2495,8 @@ async function pushApp(request, env, url) {
   return json({ ok: false, error: "not found" }, 404);
 }
 async function pushCron(env) {
-  const subs = (await pushPrefs(env))[PUSH_KEY] || [];
-  if (!subs.length || !(await pushDue(env, (n) => PUSH_DAYS.includes(n))).length) return;
-  const gone = [];
-  for (const s of subs) {
-    const r = await sendPush(env, s);
-    if (r.status === 404 || r.status === 410) gone.push(s);
-  }
-  if (gone.length) await pushPrefs(env, PUSH_KEY, subs.filter((s) => !gone.includes(s)));
+  if (!((await pushPrefs(env))[PUSH_KEY] || []).length) return;
+  if ((await pushDue(env, (n) => PUSH_DAYS.includes(n))).length) await pushAll(env);
 }
 
 export default {
@@ -2481,7 +2508,7 @@ export default {
     const url = new URL(request.url);
     try {
       // 取り込み窓口は、書き込み専用の鍵（INBOX_KEY）で守る。家計簿の合言葉とは別
-      if (url.pathname === "/inbox" && request.method === "POST") return await inboxPush(request, env);
+      if (url.pathname === "/inbox" && request.method === "POST") return await inboxPush(request, env, ctx);
       if (url.pathname === "/push/message" && request.method === "POST") return await pushMessage(request, env);
       if (!(await authOk(request, env))) return json({ ok: false, error: "unauthorized" }, 401);
       if (url.pathname.startsWith("/push/")) return await pushApp(request, env, url);
