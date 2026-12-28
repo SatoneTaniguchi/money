@@ -110,3 +110,15 @@ input:focus,select:focus,textarea:focus{ outline:none; box-shadow:0 0 0 3px var(
 #overlay #submitBtn{ position:sticky; bottom:12px; z-index:4; margin-bottom:12px; box-shadow:0 0 0 12px #fff; }
 /* シートの見出し：上に白いすき間ができて中身が隠れないように、一番上に固定する */
 .sheet h2{ top:-24px; }
+/* 取引の追加・編集：欄を小さくして、スクロールなしで1画面に収める */
+#overlay .sheet{ padding:14px 18px 0; }
+#overlay .sheet h2{ margin:-14px -18px 10px; padding:12px 20px 10px; top:-14px; font-size:16px; }
+#overlay .seg{ margin-bottom:8px; padding:3px; }
+#overlay .seg button{ padding-top:6px; padding-bottom:6px; min-height:0; }
+#overlay .fld{ margin:0 0 2px; font-size:11px; }
+#overlay .mb{ margin-bottom:7px; }
+#overlay .sheet input, #overlay .sheet select{ height:40px; min-height:0; padding-top:4px; padding-bottom:4px; margin:0; font-size:16px; }
+#overlay .sheet input.amount{ height:46px; font-size:24px; margin-bottom:7px; }
+#overlay .cat-select-wrap{ min-height:0; padding-top:0; padding-bottom:0; }
+#overlay .hint{ margin:2px 0; font-size:10.5px; line-height:1.4; }
+#overlay #submitBtn{ padding:11px; margin:6px 0 10px; bottom:10px; }
