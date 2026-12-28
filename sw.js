@@ -9,7 +9,7 @@ self.addEventListener("push", e => e.waitUntil((async () => {
     const d = await (await fetch(API + "/push/message", { method: "POST", body: JSON.stringify({ endpoint: sub.endpoint }) })).json();
     if (d.ok) { title = d.title; body = d.body; }
   } catch (err) {}
-  await self.registration.showNotification(title, { body, icon: "ki9-192.png?v=2", tag: "card-due" });
+  await self.registration.showNotification(title, { body, icon: "ki9-192.png?v=3", tag: "card-due" });
 })()));
 self.addEventListener("notificationclick", e => {
   e.notification.close();
