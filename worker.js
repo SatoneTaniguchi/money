@@ -1932,20 +1932,20 @@ async function inboxPush(request, env, ctx) {
   const res = await inboxIngest(env, body);
   // 新しい明細が入ったら、登録した端末にすぐ知らせる（重複・資金移動は知らせない）
   const r = await res.clone().json().catch(() => ({}));
-  if (seen.source === "suica_push") ctx.waitUntil(logInbox(env, { ...seen, result: r.action || r.error || "不明", reason: r.reason }));
+  if (seen.source === "suica_push" || (seen.source === "paypay_push" && r.action === "ignored")) ctx.waitUntil(logInbox(env, { ...seen, result: r.action || r.error || "不明", reason: r.reason }));
   if (["created", "flagged", "recorded"].includes(r.action) && r.state !== "対象外") {
     ctx.waitUntil(pushAll(env).catch((e) => console.log("push failed: " + e.message)));
   }
   return res;
 }
 
-// 届いた通知の控え（直近5件）。「届いていない」のか「届いて捨てた」のかを後から確かめる用
+// 届いた通知の控え（直近10件）。「届いていない」のか「届いて捨てた」のかを後から確かめる用
 async function logInbox(env, entry) {
   try {
     const log = (await pushPrefs(env)).inboxlog || [];
     const at = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 19);
     if (entry.result.startsWith("unauthorized") && log[0]?.result === entry.result && log[0].at.slice(0, 16) === at.slice(0, 16)) return;
-    await pushPrefs(env, "inboxlog", [{ at, ...entry }, ...log].slice(0, 5));
+    await pushPrefs(env, "inboxlog", [{ at, ...entry }, ...log].slice(0, 10));
   } catch (e) { console.log("inbox log failed: " + e.message); }
 }
 
@@ -2001,8 +2001,14 @@ async function inboxIngest(env, body) {
       body._charge = true;
       if (!body.raw) body.raw = t.replace(/\s+/g, " ").slice(0, 200);
     }
-    const done = body._send || body._refund || body._charge || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
-    const m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
+    // ネット注文などの通知：「支払いを受け付けました」。金額の見出しが無い書き方もあるので、本文の金額を拾う
+    const accepted = src === "paypay_push" && /支払い?を受け付けました/.test(t);
+    const done = accepted || body._send || body._refund || body._charge || /決済が完了|支払いが完了|お支払いが完了|取引が完了|チャージが完了|チャージしました|チャージ完了/.test(t);
+    let m1 = t.match(/金額\s*[:：]\s*[¥￥]?\s*([\d,，]+)\s*円/);
+    if (!m1 && accepted) {
+      const plain = t.replace(/残高[はが:：\s]*[¥￥]?\s*[\d,，]+\s*円?/g, "");
+      m1 = plain.match(/([\d,，]+)\s*円/) || plain.match(/[¥￥]\s*([\d,，]+)/);
+    }
     if (!done || (!m1 && !body._send && !body._refund && !body._charge)) return json({ ok: true, action: "ignored", reason: "取引の通知ではないため無視（お知らせ・お得情報など）" });
     if (!body._send && !body._refund && !body._charge) body.amount = m1[1];
     const m2 = t.match(/(?:店舗名|お店|加盟店)\s*[:：]\s*([^\r\n]+)/);
