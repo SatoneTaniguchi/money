@@ -1,0 +1,33 @@
+/* 動きだけを足すファイル（色・形は変えない）。戻すときは各HTMLの motion.css / motion.js の読み込みを外す。 */
+@media (prefers-reduced-motion: no-preference){
+  :root{ --spring:cubic-bezier(.34,1.45,.5,1); --out:cubic-bezier(.22,.9,.3,1); }
+  /* 押すと沈んで、ぽんと戻る */
+  button, .card, .stat, .ccard, .txrow, .rrow{ transition:transform .28s var(--spring), scale .28s var(--spring), translate .28s var(--spring); }
+  button:active:not(:disabled){ scale:.93; transition-duration:.06s; }
+  .stat:active, .ccard:active, .txrow:active, .rrow:active{ scale:.97; translate:2px 2px; transition-duration:.06s; }
+  /* 画面の切り替え */
+  .pane.on, .screen.active{ animation:mvIn .28s var(--out) backwards; }
+  .mv-left{ animation:mvLeft .3s var(--out) backwards; }
+  .mv-right{ animation:mvRight .3s var(--out) backwards; }
+  /* カードや明細が順に出てくる */
+  .day > .card, #content .txrow, #content .ccard, #content .an-card, #content .rrow, #content .bill-card, #content .donut-wrap,
+  .tw, .tx{ animation:mvUp .38s var(--out) backwards; }
+  :is(.day > .card, #content .txrow, #content .ccard, .tw, .tx):nth-of-type(2){ animation-delay:.04s; }
+  :is(.day > .card, #content .txrow, #content .ccard, .tw, .tx):nth-of-type(3){ animation-delay:.08s; }
+  :is(.day > .card, #content .txrow, #content .ccard, .tw, .tx):nth-of-type(4){ animation-delay:.12s; }
+  :is(.day > .card, #content .txrow, #content .ccard, .tw, .tx):nth-of-type(n+5){ animation-delay:.16s; }
+  /* グラフの棒が伸びる */
+  .bar i, .cbar i, .bud-bar i{ animation:mvGrow .7s var(--out) backwards; transform-origin:left; }
+  /* 下のタブと追加ボタン */
+  nav button.on svg{ animation:mvPop .4s var(--spring); }
+  .tabs button.on{ animation:mvPop .35s var(--spring); }
+  .fab:not(.scan):not(.manual){ animation:mvPop .45s var(--spring) .15s backwards; }
+  .sheet, .ilog-modal{ animation:mvSheet .36s var(--spring) backwards; }
+}
+@keyframes mvIn{ from{ opacity:0; transform:translateY(8px) } }
+@keyframes mvUp{ from{ opacity:0; transform:translateY(14px) } }
+@keyframes mvLeft{ from{ opacity:0; transform:translateX(28px) } }
+@keyframes mvRight{ from{ opacity:0; transform:translateX(-28px) } }
+@keyframes mvGrow{ from{ transform:scaleX(0) } }
+@keyframes mvPop{ 0%{ scale:.7 } 100%{ scale:1 } }
+@keyframes mvSheet{ from{ transform:translateY(100%) } }

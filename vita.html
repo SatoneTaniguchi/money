@@ -412,6 +412,7 @@ html.embedded .content,.content{padding-bottom:calc(env(safe-area-inset-bottom,1
 #sec-inv{display:none !important;}
 </style>
 <script>if(window.self!==window.top)document.documentElement.classList.add('embedded');</script>
+<link rel="stylesheet" href="motion.css?v=1">
 </head>
 <body>
 
@@ -2501,5 +2502,6 @@ function hHealthCard(){
     ${(v.fat!=null||v.hr!=null||v.period!=null)?`<div style="display:flex;margin-top:8px">${cell('体脂肪',v.fat,'%')}${cell('心拍(平均)',v.hr!=null?Math.round(v.hr):null,'bpm')}${cell('月経',v.period==null?null:(v.period?'あり':'なし'),'')}</div>`:''}</div>`;
 }
 </script>
+<script src="motion.js?v=1"></script>
 </body>
 </html>
