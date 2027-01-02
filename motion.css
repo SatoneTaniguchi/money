@@ -31,3 +31,24 @@
 @keyframes mvGrow{ from{ transform:scaleX(0) } }
 @keyframes mvPop{ 0%{ scale:.7 } 100%{ scale:1 } }
 @keyframes mvSheet{ from{ transform:translateY(100%) } }
+
+/* 小さな動き（Tiny Motions風）：送信・確定・却下・読み込み・通知・検索 */
+.mv-bit{ position:fixed; z-index:10000; pointer-events:none; left:0; top:0; }
+@media (prefers-reduced-motion: no-preference){
+  .toast.show, .toast.on{ animation:mvToast .45s var(--spring); }
+  .spin{ border:0 !important; width:34px !important; height:10px !important; border-radius:0 !important; display:inline-block; vertical-align:middle;
+    background:radial-gradient(circle,#111 45%,transparent 50%) 0 50%/10px 10px, radial-gradient(circle,#111 45%,transparent 50%) 50% 50%/10px 10px, radial-gradient(circle,#111 45%,transparent 50%) 100% 50%/10px 10px;
+    background-repeat:no-repeat; animation:mvDots .9s linear infinite !important; }
+  input[type=search]{ transition:box-shadow .25s var(--spring), transform .25s var(--spring); }
+  input[type=search]:focus{ transform:scale(1.02); }
+  .mv-shake{ animation:mvShake .4s ease; }
+  .mv-yes{ animation:mvYes .5s var(--spring); }
+  .mv-ring{ display:inline-block; animation:mvRing .8s ease; transform-origin:50% 10%; }
+}
+@keyframes mvToast{ from{ scale:.6 } }
+@keyframes mvDots{
+  0%,100%{ background-position:0 50%,50% 50%,100% 50% } 20%{ background-position:0 0,50% 50%,100% 50% }
+  40%{ background-position:0 100%,50% 0,100% 50% } 60%{ background-position:0 50%,50% 100%,100% 0 } 80%{ background-position:0 50%,50% 50%,100% 100% } }
+@keyframes mvShake{ 20%{ translate:-9px 0; rotate:-1.5deg } 45%{ translate:7px 0; rotate:1deg } 70%{ translate:-4px 0 } }
+@keyframes mvYes{ 35%{ scale:1.035 } }
+@keyframes mvRing{ 15%{ rotate:22deg } 35%{ rotate:-18deg } 55%{ rotate:12deg } 75%{ rotate:-6deg } }
