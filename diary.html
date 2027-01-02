@@ -938,12 +938,14 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
     <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
   </div>
   <div class="input-row">
-    <button class="photo-btn" onclick="document.getElementById('fileInput').click()">＋</button>
+    <button class="photo-btn" onclick="document.getElementById('camInput').click()" aria-label="写真を撮る">📷</button>
+    <button class="photo-btn" onclick="document.getElementById('fileInput').click()" aria-label="写真を選ぶ">＋</button>
     <textarea class="text-input" id="tweetInput" placeholder="今、何してる？"
       rows="1" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
     <button class="send-btn" id="sendBtn" onclick="submitTweet()">➤</button>
   </div>
   <input type="file" id="fileInput" accept="image/*" onchange="handleImageSelect(event)">
+  <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none" onchange="handleImageSelect(event)">
 </div>
 
   </div>
@@ -1121,14 +1123,18 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
       <div class="diary-photo-preview" id="logPhotoPreview">
         <img id="logPhotoThumb" class="diary-photo-thumb" src="" alt="">
         <span class="diary-photo-info" id="logPhotoInfo">写真を選択してください</span>
+        <button class="diary-photo-btn" onclick="document.getElementById('logCamInput').click()">📷 撮る</button>
         <button class="diary-photo-btn" onclick="document.getElementById('logPhotoInput').click()">選択</button>
         <button class="diary-photo-btn" id="logPhotoRemoveBtn" style="display:none;color:var(--accent3);border-color:rgba(244,160,180,.3)" onclick="removeLogPhoto()">削除</button>
       </div>
       <input type="file" id="logPhotoInput" accept="image/*" style="display:none" onchange="handleLogPhotoSelect(event)">
+      <input type="file" id="logCamInput" accept="image/*" capture="environment" style="display:none" onchange="handleLogPhotoSelect(event)">
       <div class="section-title" style="margin-top:14px">🖼️ 追加の写真（何枚でも・日記の本文に並びます）</div>
       <div id="logExtraThumbs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
-      <button class="diary-photo-btn" onclick="document.getElementById('logExtraInput').click()">＋ 写真を追加</button>
+      <button class="diary-photo-btn" onclick="document.getElementById('logExtraCamInput').click()">📷 撮って追加</button>
+      <button class="diary-photo-btn" onclick="document.getElementById('logExtraInput').click()">＋ アルバムから追加</button>
       <input type="file" id="logExtraInput" accept="image/*" multiple style="display:none" onchange="handleLogExtraSelect(event)">
+      <input type="file" id="logExtraCamInput" accept="image/*" capture="environment" style="display:none" onchange="handleLogExtraSelect(event)">
     </div>
 
     <!-- Save button -->
@@ -1498,11 +1504,27 @@ function removeImage() {
   document.getElementById('uploadProgress').classList.remove('active');
 }
 
+// カメラの写真は大きいので、長辺2048pxのJPEGにしてから送る（失敗したら元のまま）
+async function shrinkPhoto(file) {
+  if (file.size < 1.5 * 1024 * 1024 || !/^image\/(jpeg|png|heic|heif|webp)$/.test(file.type)) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  } catch (e) { return file; } finally { URL.revokeObjectURL(url); }
+}
+
 async function uploadFileToNotion(file, db = 'tweet') {
   const prog  = document.getElementById('uploadProgress');
   const fill  = document.getElementById('progressFill');
   prog.classList.add('active');
   fill.style.width = '20%';
+  file = await shrinkPhoto(file);
 
   const formData = new FormData();
   formData.append('file', file);
@@ -2251,7 +2273,7 @@ function wizRender(keep) {
   } else if (st.t === 'photo') {
     body = '<div class="wiz-photo">' + (logPendingPhoto && logPendingPhoto.dataUrl
       ? `<img src="${logPendingPhoto.dataUrl}" alt=""><button class="wiz-skip" onclick="removeLogPhoto();wizRender(true)">写真をはずす</button>`
-      : `<button class="wiz-photo-btn" onclick="document.getElementById('logPhotoInput').click()">📸 写真を選ぶ・撮る</button>`) + '</div>';
+      : `<button class="wiz-photo-btn" onclick="document.getElementById('logCamInput').click()">📷 写真を撮る</button><button class="wiz-skip" onclick="document.getElementById('logPhotoInput').click()">アルバムから選ぶ</button>`) + '</div>';
   } else if (st.t === 'confirm') {
     const rows = [['気分', v.mood], ['快適度', v.comfort], ['エネルギー', v.energy], ['気持ち', (v.tags || []).join('・')], ['良かったこと', [v.good1, v.good2, v.good3].filter(Boolean).join(' / ')], ['学び', v.learning], ['明日の一歩', v.next]]
       .filter(r => r[1] !== undefined && r[1] !== '').map(r => `<b>${r[0]}</b>${esc(String(r[1]))}`).join('');
