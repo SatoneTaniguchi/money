@@ -589,6 +589,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 <script src="icons.js"></script>
 <script src="fiscal.js"></script>
 <script src="cards.js?v=2"></script>
+<script src="card-perks.js?v=1"></script>
 <script src="analysis.js"></script>
 <script>
 // ============================================================
@@ -1459,7 +1460,7 @@ async function renderCardPaid(box){
           return '<div class="txrow" data-card="'+i+'" role="button" tabindex="0" style="cursor:pointer;margin-bottom:8px"><div style="flex:1;min-width:0"><div class="m">'+escH(accLabel(r.name))+'</div>'
             + '<div class="s"><b>'+md(r.cy.pay)+' 引き落とし</b>（'+md(r.cy.start)+'〜'+md(r.cy.end)+'利用）</div>'
             + (paid ? '<div class="s" style="color:var(--green);font-weight:700">✓ 支払い済み '+yen(paid.amount)+'</div>' : '')
-            + '</div><div style="text-align:right" class="tabular"><div style="font-weight:800;font-size:16px">'+yen(r.total)+'</div><div class="s">'+r.items.length+'件 ›</div></div></div>';
+            + '</div><div style="text-align:right" class="tabular"><div style="font-weight:800;font-size:16px">'+yen(r.total)+'</div><div class="s">'+r.items.length+'件 ›</div></div></div>' + cardPerksHtml(r.name, todayYmd());
         }).join("")
       + (cardAccounts().some(x=>!x.c) ? '<div class="hint" style="margin:0 4px">締め日が未登録のため出していないカード：'+escH(cardAccounts().filter(x=>!x.c).map(x=>accLabel(x.name)).join("、"))+'</div>' : '');
     box.querySelectorAll("[data-card]").forEach(el=>{
