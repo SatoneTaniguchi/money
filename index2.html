@@ -1402,8 +1402,7 @@ async function renderAccountTab(c){
           + '</div></div>';
       });
     });
-    c.innerHTML = '<div id="accCards"></div>' + h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
-    renderCardPaid($("accCards"));
+    c.innerHTML = h + '<div class="acc-sec">支払い・サブスク・カードの引き落とし日</div><div id="accBills"></div>';
     renderBills($("accBills"));
   };
   draw(accBalCache || lsGet("balances"));
@@ -1437,37 +1436,6 @@ async function loadCardPrefs(){
   const d = await (await fetch(API + "/prefs?t=" + Date.now())).json();
   if(!d.prefs) throw new Error(d.error || "prefs error");
   return d.prefs;
-}
-function cardAccounts(){
-  return (state.options.accounts||[]).filter(a=>a.type === "カード系列").map(a=>({ name:a.name, c: CARD_CYCLES.find(c=>c.re.test(a.name)) }));
-}
-async function renderCardPaid(box){
-  box.innerHTML = '<div class="acc-sec"><span>クレカの次の引き落とし</span></div><div class="hint">読み込み中…</div>';
-  Object.keys(cardMonthCache).forEach(k=> delete cardMonthCache[k]);   // 明細を直した後も最新になるように
-  try{
-    cardPrefs = await loadCardPrefs();
-    const rows = await Promise.all(cardAccounts().filter(x=>x.c).map(async x=>{
-      const pm = nextPayMonth(x.c), cy = cardCycle(x.c, pm);
-      const items = await cardItems(x.name, x.c, cy);
-      return { ...x, pm, cy, items, total: items.reduce((s,t)=>s+t.signed, 0) };
-    }));
-    if(!box.isConnected) return;
-    rows.sort((a,b)=> a.cy.pay.localeCompare(b.cy.pay));
-    box.innerHTML = '<div class="acc-sec"><span>クレカの次の引き落とし</span></div>'
-      + '<div class="hint" style="margin:0 4px 6px">タップで明細を表示して、カード会社の請求額と照らし合わせます</div>'
-      + rows.map((r,i)=>{
-          const paid = (cardPrefs["cardbill:"+r.pm]||{})[r.name];
-          return '<div class="txrow" data-card="'+i+'" role="button" tabindex="0" style="cursor:pointer;margin-bottom:8px"><div style="flex:1;min-width:0"><div class="m">'+escH(accLabel(r.name))+'</div>'
-            + '<div class="s"><b>'+md(r.cy.pay)+' 引き落とし</b>（'+md(r.cy.start)+'〜'+md(r.cy.end)+'利用）</div>'
-            + (paid ? '<div class="s" style="color:var(--green);font-weight:700">✓ 支払い済み '+yen(paid.amount)+'</div>' : '')
-            + '</div><div style="text-align:right" class="tabular"><div style="font-weight:800;font-size:16px">'+yen(r.total)+'</div><div class="s">'+r.items.length+'件 ›</div></div></div>' + cardPerksHtml(r.name, todayYmd());
-        }).join("")
-      + (cardAccounts().some(x=>!x.c) ? '<div class="hint" style="margin:0 4px">締め日が未登録のため出していないカード：'+escH(cardAccounts().filter(x=>!x.c).map(x=>accLabel(x.name)).join("、"))+'</div>' : '');
-    box.querySelectorAll("[data-card]").forEach(el=>{
-      const open = ()=>{ const r = rows[el.dataset.card]; openCardSheet(r.name, r.c, r.pm); };
-      el.onclick = open; el.onkeydown = e=>{ if(e.key === "Enter") open(); };
-    });
-  }catch(e){ box.innerHTML = '<div class="hint">クレカの明細を読み込めませんでした</div>'; }
 }
 async function openCardSheet(name, c, pm){
   const title = $("incomeTitle"), body = $("incomeBody");
@@ -1518,7 +1486,7 @@ async function openCardSheet(name, c, pm){
       cardPrefs = prefs; cardPrefs[k] = rec;
       toast(value ? "支払い済みを記録しました" : "記録を取り消しました");
       openCardSheet(name, c, pm);
-      if($("accCards")) renderCardPaid($("accCards"));
+      if($("accBills")) renderBills($("accBills"));
     }catch(e){ toast("保存に失敗しました: " + e.message, true); }
     cardSaving = false;
   };
@@ -2571,15 +2539,6 @@ async function loadBills(){
 function getCardAccounts(){
   return (state.options.accounts||[]).filter(a=>(a.type||"").includes("カード"));
 }
-// 口座DBの支払日を更新するシート（クレカ等）
-let cardDayName = null;
-function openCardDaySheet(name, currentDay){
-  cardDayName = name;
-  $("cardDayTitle").innerHTML = '💳 '+name+' の支払日 <button class="x" id="cardDayClose">✕</button>';
-  $("cd-day").value = currentDay || "";
-  $("cardDayClose").onclick = closeCardDaySheet;
-  $("cardDayOverlay").style.display = "flex";
-}
 function closeCardDaySheet(){ cardDayName = null; $("cardDayOverlay").style.display = "none"; }
 async function submitCardDay(){
   if(!cardDayName) return;
@@ -2864,6 +2823,21 @@ function icsDownload(name, day, amount){
   toast("カレンダーファイルを作成しました");
 }
 
+// カード一覧に、次の引き落としの金額（家計簿の合計）と支払い済みを入れる
+async function fillCardAmounts(box){
+  const els = [...box.querySelectorAll("[data-card]")];
+  if(!els.length) return;
+  Object.keys(cardMonthCache).forEach(k=> delete cardMonthCache[k]);   // 明細を直した後も最新になるように
+  try{ cardPrefs = await loadCardPrefs(); }catch(e){}
+  await Promise.all(els.map(async el=>{
+    const name = el.dataset.card, cyc = CARD_CYCLES.find(x=>x.re.test(name)), out = el.querySelector(".bill-amt");
+    try{
+      const pm = nextPayMonth(cyc), items = await cardItems(name, cyc, cardCycle(cyc, pm));
+      out.textContent = yen(items.reduce((s,t)=>s+t.signed, 0));
+      if(cardPrefs && (cardPrefs["cardbill:"+pm]||{})[name]) el.querySelector(".bill-day").innerHTML = '<span style="color:var(--green);font-weight:700">✓ 支払い済み</span>';
+    }catch(e){ out.textContent = "--"; }
+  }));
+}
 function renderBills(c){
   const upcoming = upcomingBills();
   const cardAccounts = getCardAccounts();
@@ -2889,18 +2863,19 @@ function renderBills(c){
   if(cardAccounts.length){
     html += '<div class="bill-section-label">💳 クレジットカード</div>';
     cardAccounts.forEach(a=>{
-      const dayLabel = a.day ? "毎月"+a.day+"日払い" : '<span style="color:var(--sub)">支払日 未設定</span>';
-      html += '<div class="bill-card">'
+      const cyc = CARD_CYCLES.find(x=>x.re.test(a.name));
+      let dayLabel = a.day ? "毎月"+a.day+"日払い" : '<span style="color:var(--sub)">支払日 未設定</span>';
+      if(cyc){ const cy = cardCycle(cyc, nextPayMonth(cyc)); dayLabel = '次は <b>'+md(cy.pay)+'</b> 引き落とし（'+md(cy.start)+'〜'+md(cy.end)+'利用）'; }
+      html += '<div class="bill-card"'+(cyc?' data-card="'+escH(a.name)+'" role="button" tabindex="0" style="cursor:pointer"':'')+'>'
         + '<div class="bill-icon">'+ic("card",22)+'</div>'
-        + '<div class="bill-info"><div class="bill-name">'+a.name+'</div>'
+        + '<div class="bill-info"><div class="bill-name">'+escH(accLabel(a.name))+'</div>'
         + '<div class="bill-sub">'+dayLabel+'</div>'
-        + '<div class="bill-actions">'
-        + '<button class="card-cfg-btn bill-edit" data-name="'+a.name+'" data-day="'+(a.day||0)+'">⚙️ '+(a.day?"支払日を編集":"支払日を設定")+'</button>'
-        + (a.day?'<button class="bill-ics" data-name="'+a.name+'" data-day="'+a.day+'" data-amount="0">📅 登録</button>':'')
-        + '</div></div>'
-        + '<div class="bill-right">'
-        + '<div class="bill-day" style="color:var(--sub);font-size:11px">残高はNotionで管理</div>'
-        + '</div></div>';
+        + '<div class="bill-sub">'+escH(payNote(a.name))+'</div>'
+        + (a.day?'<div class="bill-actions"><button class="bill-ics" data-name="'+a.name+'" data-day="'+a.day+'" data-amount="0">📅 登録</button></div>':'')
+        + '</div>'
+        + (cyc?'<div class="bill-right tabular"><div class="bill-amt">…</div><div class="bill-day">明細 ›</div></div>':'')
+        + '</div>'
+        + cardPerksHtml(a.name, todayYmd());
     });
   }
 
@@ -2939,15 +2914,18 @@ function renderBills(c){
 
   c.innerHTML = html;
   c.querySelector("#billsAddBtn").onclick = ()=>openBillSheet(null);
-  c.querySelectorAll(".bill-edit:not(.card-cfg-btn)").forEach(btn=>{
+  c.querySelectorAll(".bill-edit").forEach(btn=>{
     btn.onclick = ()=>{ const b=bills.find(x=>x.id===btn.dataset.id); if(b) openBillSheet(b); };
   });
   c.querySelectorAll(".bill-del").forEach(btn=>{
     btn.onclick = ()=>deleteBill(btn.dataset.id);
   });
-  c.querySelectorAll(".card-cfg-btn").forEach(btn=>{
-    btn.onclick = ()=> openCardDaySheet(btn.dataset.name, parseInt(btn.dataset.day)||0);
+  c.querySelectorAll("[data-card]").forEach(el=>{
+    const name = el.dataset.card, cyc = CARD_CYCLES.find(x=>x.re.test(name));
+    const open = ()=> openCardSheet(name, cyc, nextPayMonth(cyc));
+    el.onclick = open; el.onkeydown = e=>{ if(e.key === "Enter" && e.target === el) open(); };
   });
+  fillCardAmounts(c);
   c.querySelectorAll(".bill-ics").forEach(btn=>{
     btn.onclick = (e)=>{ e.stopPropagation(); icsDownload(btn.dataset.name, parseInt(btn.dataset.day)||0, parseInt(btn.dataset.amount)||0); };
   });
