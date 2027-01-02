@@ -3,6 +3,7 @@
 const CARD_CYCLES = [
   { re:/楽天カード/,   close:0,  lag:1, pay:27, shift:true,  early:/楽天(市場|ペイ|トラベル)/ },   // 早締め分は25日締め
   { re:/JQ|エポス/,    close:27, lag:1, pay:27, shift:true },
+  { re:/三井住友カード/, close:0, lag:1, pay:26, shift:true },
   { re:/メルカード/,   close:0,  lag:1, pay:26, shift:false },
   { re:/ビック|ビュー/, close:0,  lag:2, pay:4,  shift:true },
 ];

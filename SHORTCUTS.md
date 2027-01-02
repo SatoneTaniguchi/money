@@ -33,11 +33,12 @@
 | ビューカードの速報メール／確報メール | `view_sokuho` ／ `view_kakuho` |
 | ビューカード（Apple Payの取引） | `view_wallet` |
 | メルカード（Apple Payの取引） | `meru_wallet` |
+| 三井住友カード（Apple Payの取引） | `smbc_wallet` |
 | JQカード＝エポスカード（Apple Payの取引） | `jq_wallet`（`epos_wallet` でも同じ扱い） |
 | 銀行の入金／出金通知 | `bank_in` ／ `bank_out`（`method` に銀行名も付ける） |
 | Suicaの利用通知（Walletの「My Suica」通知。乗車1回ごと） | `suica_push` |
 
-銀行名は `楽天銀行`／`東京スター銀行`／`福岡銀行`／`西日本シティ銀行` のいずれか。
+銀行名は `楽天銀行`／`東京スター銀行`／`福岡銀行`／`西日本シティ銀行`／`三井住友銀行` のいずれか。
 
 ## 1. まず動作確認（テスト送信）
 

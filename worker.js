@@ -1741,8 +1741,8 @@ const IB = {
 const PLACEHOLDER = "(確認中)";
 const OPEN_STATES = ["AI待ち", "未確認", "重複の疑い", "確定"];   // 結びつけ候補を探す対象（確定済みも含めて二重登録を防ぐ）
 
-const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド" };
-const BANKS = ["楽天銀行", "東京スター銀行", "福岡銀行", "西日本シティ銀行"];
+const CARDS = { rakuten: "楽天カード", view: "ビューカード", jq: "JQカード", meru: "メルカード", company: "会社ゴールド", smbc: "三井住友カード" };
+const BANKS = ["楽天銀行", "東京スター銀行", "福岡銀行", "西日本シティ銀行", "三井住友銀行"];
 
 // 取り込み元の一覧。family が同じものだけ「同じ取引」として結びつけ得る
 const SOURCES = {};
@@ -2357,6 +2357,7 @@ const PUSH_DAYS = [3, 1];   // 引き落としの何日前に送るか
 const PUSH_CARDS = [
   { re: /楽天カード/,    close: 0,  lag: 1, pay: 27, shift: true,  early: /楽天(市場|ペイ|トラベル)/ },
   { re: /JQ|エポス/,     close: 27, lag: 1, pay: 27, shift: true },
+  { re: /三井住友カード/, close: 0, lag: 1, pay: 26, shift: true },
   { re: /メルカード/,    close: 0,  lag: 1, pay: 26, shift: false },
   { re: /ビック|ビュー/, close: 0,  lag: 2, pay: 4,  shift: true },
 ];

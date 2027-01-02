@@ -588,7 +588,7 @@ html,body{overscroll-behavior-x:none;overflow-x:hidden;max-width:100%;}
 
 <script src="icons.js"></script>
 <script src="fiscal.js"></script>
-<script src="cards.js?v=1"></script>
+<script src="cards.js?v=2"></script>
 <script src="analysis.js"></script>
 <script>
 // ============================================================
@@ -1340,7 +1340,7 @@ function renderSearch(){
 $("searchInput").addEventListener("input", onSearchInput);
 
 // 口座のアイコン（バッジ）：銀行は黄色の丸＋頭文字、カードは白、QR・電子決済は黒
-const ACC_MARK = { "東京スター銀行":"東", "楽天銀行":"楽", "福岡銀行":"福", "西日本シティ銀行":"西", "楽天証券":"証", "PayPay":"P", "楽天ペイ":"R", "Suica":"S", "現金":"¥", "持ち株会用口座":"持" };
+const ACC_MARK = { "東京スター銀行":"東", "楽天銀行":"楽", "福岡銀行":"福", "西日本シティ銀行":"西", "三井住友銀行":"三", "楽天証券":"証", "PayPay":"P", "楽天ペイ":"R", "Suica":"S", "現金":"¥", "持ち株会用口座":"持" };
 function accMark(name){ return ACC_MARK[name] || String(name||"?").replace(/カード|銀行/g,"").charAt(0) || "?"; }
 function accBadge(name, type){
   const isBank = type === "銀行" || type === "証券口座", isCard = type === "カード系列";
@@ -1540,6 +1540,7 @@ function payNote(name){
   if(/楽天カード/.test(n)) return "引き落とし：楽天銀行";
   if(/JQ|エポス/.test(n)) return "引き落とし：楽天銀行";
   if(/ビック|ビュー|[Ss]uica|スイカ/.test(n) && /カード/.test(n)) return "引き落とし：福岡銀行";
+  if(/三井住友カード/.test(n)) return "引き落とし：三井住友銀行";
   if(/メルカード|会社ゴールド/.test(n)) return "引き落とし：東京スター銀行";
   if(/PayPay/.test(n) && !/カード/.test(n)) return "チャージ元：東京スター銀行";
   if(/楽天ペイ/.test(n)) return "支払い元：楽天カード（→楽天銀行）";
